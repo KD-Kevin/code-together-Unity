@@ -1,0 +1,255 @@
+.ct-window {
+    background-color: #171b25;
+    color: #edf2fb;
+}
+
+.ct-header {
+    padding: 12px 12px 0;
+}
+
+.ct-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: #b9d6ff;
+    margin-bottom: 9px;
+}
+
+.ct-presence {
+    min-height: 42px;
+    padding: 8px 10px;
+    justify-content: center;
+    background-color: #202936;
+    border-width: 1px;
+    border-color: #3c5374;
+    border-radius: 5px;
+    color: #aabbd5;
+    margin-bottom: 8px;
+}
+
+.ct-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0 9px 6px;
+}
+
+.ct-tab {
+    min-width: 40px;
+    flex-grow: 1;
+    height: 27px;
+    margin: 2px 2px;
+    background-color: #252e3d;
+    color: #dce7f5;
+    border-width: 1px;
+    border-color: #394960;
+    border-radius: 4px;
+}
+
+.ct-tab:hover {
+    background-color: #303e53;
+}
+
+.ct-tab.ct-tab-selected {
+    background-color: #294f83;
+    border-color: #79affb;
+    color: #ffffff;
+    -unity-font-style: bold;
+}
+
+.ct-main,
+.ct-page {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.ct-page {
+    padding: 4px 12px 12px;
+}
+
+.ct-card {
+    width: 100%;
+    max-width: 620px;
+    padding: 12px;
+    margin-bottom: 8px;
+    background-color: #212937;
+    border-width: 1px;
+    border-color: #3d4f66;
+    border-radius: 5px;
+}
+
+.ct-card-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    margin-bottom: 8px;
+}
+
+.ct-note {
+    color: #adbed5;
+    white-space: normal;
+    margin-top: 3px;
+    margin-bottom: 5px;
+}
+
+.ct-card .unity-base-field {
+    min-height: 26px;
+    margin-bottom: 5px;
+}
+
+.ct-card .unity-base-field__label {
+    min-width: 105px;
+    color: #e1eaf6;
+}
+
+.ct-compose {
+    min-height: 56px;
+}
+
+.ct-primary,
+.ct-secondary {
+    min-height: 24px;
+    margin-top: 5px;
+    align-self: flex-end;
+    padding: 1px 12px;
+    border-radius: 4px;
+}
+
+.ct-primary {
+    background-color: #2b548a;
+    border-color: #71a1e1;
+    color: #ffffff;
+}
+
+.ct-secondary {
+    background-color: #27354b;
+    border-color: #4b678c;
+    color: #dce8f8;
+}
+
+.ct-palette-label {
+    margin-top: 6px;
+    margin-bottom: 5px;
+    -unity-font-style: bold;
+}
+
+.ct-palette {
+    align-items: flex-start;
+    max-width: 165px;
+    margin-bottom: 5px;
+}
+
+.ct-palette-row {
+    flex-direction: row;
+    max-width: 100%;
+}
+
+.ct-swatch {
+    width: 29px;
+    height: 29px;
+    margin: 2px;
+    padding: 2px;
+    border-width: 1px;
+    border-color: #5a6d88;
+    border-radius: 4px;
+    background-color: #171b25;
+}
+
+.ct-swatch:hover,
+.ct-swatch:focus {
+    border-color: #a3c7fd;
+}
+
+.ct-swatch.ct-swatch-selected {
+    border-color: #d7e8ff;
+    border-width: 2px;
+}
+
+.ct-swatch-fill {
+    align-self: stretch;
+    flex-grow: 1;
+    border-radius: 2px;
+}
+
+.ct-card .unity-base-text-field__input,
+.ct-card .unity-base-popup-field__input {
+    background-color: #343f51;
+    border-color: #536882;
+    color: #f3f7ff;
+    border-radius: 4px;
+}
+
+.ct-card .unity-base-text-field__input:focus,
+.ct-card .unity-base-popup-field__input:focus {
+    border-color: #86b4f4;
+}
+
+.ct-compose .unity-base-text-field__input {
+    min-height: 56px;
+    padding: 5px 7px;
+}
+
+.ct-display-options {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: #465b75;
+}
+
+.ct-card .ct-switch {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 27px;
+}
+
+.ct-card .ct-switch .unity-base-field__label {
+    flex-grow: 1;
+    margin-right: 10px;
+    white-space: normal;
+}
+
+.ct-card .ct-switch .unity-toggle__input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    width: 38px;
+    height: 20px;
+    align-items: center;
+    justify-content: flex-start;
+    background-color: #46546a;
+    border-width: 1px;
+    border-color: #7286a1;
+    border-radius: 10px;
+    padding: 0 2px;
+}
+
+.ct-card .ct-switch:focus .unity-toggle__input {
+    border-color: #c2ddff;
+}
+
+.ct-card .ct-switch .unity-toggle__checkmark {
+    background-image: none;
+    width: 12px;
+    height: 12px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 6px;
+    background-color: #b8c6d9;
+}
+
+.ct-card .ct-switch.ct-switch-on .unity-toggle__input {
+    background-color: #3878cb;
+    border-color: #8fbaff;
+    justify-content: flex-end;
+}
+
+.ct-card.ct-runtime-setup {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.ct-runtime-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.ct-card .ct-switch.ct-switch-on .unity-toggle__checkmark {
+    background-color: #ffffff;
+}

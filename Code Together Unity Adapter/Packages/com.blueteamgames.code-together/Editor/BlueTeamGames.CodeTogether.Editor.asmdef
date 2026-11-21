@@ -1,0 +1,5 @@
+{
+  "name": "BlueTeamGames.CodeTogether.Editor",
+  "rootNamespace": "BlueTeamGames.CodeTogether",
+  "includePlatforms": ["Editor"]
+}

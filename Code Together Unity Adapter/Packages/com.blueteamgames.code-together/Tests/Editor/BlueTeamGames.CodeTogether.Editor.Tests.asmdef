@@ -1,0 +1,7 @@
+{
+  "name": "BlueTeamGames.CodeTogether.Editor.Tests",
+  "rootNamespace": "BlueTeamGames.CodeTogether.Tests",
+  "references": ["BlueTeamGames.CodeTogether.Editor"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

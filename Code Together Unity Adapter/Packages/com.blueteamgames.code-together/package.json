@@ -1,0 +1,10 @@
+{
+  "name": "com.blueteamgames.code-together",
+  "version": "0.1.0",
+  "displayName": "Code Together",
+  "description": "Code Together collaboration tools for the Unity Editor.",
+  "unity": "6000.3",
+  "author": {
+    "name": "Blue Team Games"
+  }
+}
