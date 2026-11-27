@@ -7,6 +7,20 @@ namespace BlueTeamGames.CodeTogether.Tests
 {
     public sealed class LocalServerRuntimeTests
     {
+        [Test]
+        public void LeavingStopsOnlyTheMatchingHostedSession()
+        {
+            string id = Guid.NewGuid().ToString("D");
+            var host = new ManagedServerRecord { SessionId = id, Status = "8090", Running = true };
+            var session = new CoordinatorServer { sessionId = id, url = "ws://127.0.0.1:8090" };
+            Assert.That(ManagedServerCatalog.IsHostingSession(host, session, ""), Is.True);
+            session.sessionId = Guid.NewGuid().ToString("D");
+            Assert.That(ManagedServerCatalog.IsHostingSession(host, session, ""), Is.False);
+            session.sessionId = id;
+            host.Standalone = true;
+            Assert.That(ManagedServerCatalog.IsHostingSession(host, session, ""), Is.False);
+        }
+
         [TestCase("Team Session", 0, true)]
         [TestCase(" Team Session ", 65535, true)]
         [TestCase(" ", 8080, false)]
@@ -39,10 +53,15 @@ namespace BlueTeamGames.CodeTogether.Tests
 
                 LocalServerRuntime runtime = LocalServerRuntime.Locate(root);
                 Assert.That(runtime.ServerDirectory, Is.EqualTo(server));
-                ProcessStartInfo command = runtime.ServerCommand("C:\\Package\\ManagedServer.mjs", "C:\\Local Data\\Server", 0, "Our \"Session\"", "test-secret");
+                ProcessStartInfo command = runtime.ServerCommand("C:\\Package\\ManagedServer.mjs", "C:\\Local Data\\Server", 0, "Our \"Session\"", "test-secret", 8);
                 Assert.That(command.CreateNoWindow, Is.True);
                 Assert.That(command.UseShellExecute, Is.False);
                 Assert.That(command.Arguments, Does.Contain("\"0\" \"Our \\\"Session\\\"\""));
+                Assert.That(command.Arguments, Does.EndWith(" \"8\""));
+                Assert.That(ManagedServerCatalog.Validate("Our Session", 0, 1), Is.Not.Null);
+                Assert.That(ManagedServerCatalog.Validate("Our Session", 0, 2), Is.Null);
+                Assert.That(ManagedServerCatalog.Validate("Our Session", 0, 16), Is.Null);
+                Assert.That(ManagedServerCatalog.Validate("Our Session", 0, 48), Is.Null);
                 Assert.That(command.Arguments, Does.Not.Contain("standalone"));
                 Assert.That(command.Arguments, Does.Not.Contain("test-secret"));
                 Assert.That(command.EnvironmentVariables["CODE_TOGETHER_SERVER_PASSWORD"], Is.EqualTo("test-secret"));

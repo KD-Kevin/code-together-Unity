@@ -1,5 +1,6 @@
 {
   "name": "BlueTeamGames.CodeTogether.Editor",
   "rootNamespace": "BlueTeamGames.CodeTogether",
+  "references": ["Unity.InputSystem", "BlueTeamGames.CodeTogether.Runtime"],
   "includePlatforms": ["Editor"]
 }

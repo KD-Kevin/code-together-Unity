@@ -1,3 +1,4 @@
+using Unity.Profiling;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -10,21 +11,48 @@ namespace BlueTeamGames.CodeTogether
     internal static class SceneGuideOverlay
     {
         private const string LocalOwner = "local";
-        private static readonly SceneGuideStore Store = new SceneGuideStore();
+        private static readonly SceneGuideStore OfflineStore = new SceneGuideStore();
+        private static SceneGuideStore Store => UnityGuideSync.ActiveStore ?? OfflineStore;
+        private static SceneGuideStore _contextStore;
+        private static int _contextStoreRevision, _contextRevision;
         private static readonly List<Vector2> Points = new List<Vector2>();
         private static readonly List<Vector2> Path = new List<Vector2>();
         private static readonly string[] ToolLabels = { "Select", "Line", "Pencil", "Spline", "Oval", "Rectangle", "Erase Brush" };
         private static readonly List<Vector3> WorldPath = new List<Vector3>();
         private static readonly System.Func<Vector2, Vector3> ProjectSample = ProjectSurface;
         private static Color _guideColor = new Color(0.7f, 0.48f, 1f);
+        internal static Color LocalGuideColor => UnityGuideSync.LocalColor(_guideColor);
+        internal static IReadOnlyList<SceneGuide> Guides => Store.Guides;
+        internal static int GuideRevision
+        {
+            get
+            {
+                SceneGuideStore store = Store;
+                if (_contextStore != store || _contextStoreRevision != store.Revision)
+                {
+                    _contextStore = store;
+                    _contextStoreRevision = store.Revision;
+                    _contextRevision++;
+                }
+                return _contextRevision;
+            }
+        }
         private static string _favoriteColorName;
         private static double _nextColorRefresh;
+        private static bool _sceneIdValid;
+        private static int _sceneHandle;
+        private static string _sceneId = string.Empty;
+        internal static bool HasPreview => _previewCount > 1;
         private static readonly int ControlHint = "CodeTogetherSceneGuides".GetHashCode();
         private static GuideTool _tool;
         private static SceneGuide _selected;
         private static SceneView _inputView;
         private static string _inputScene;
-        private static Vector3[] _preview;
+        private static Vector3[] _preview = System.Array.Empty<Vector3>();
+        private static readonly List<Vector2> ProjectedPath = new List<Vector2>();
+        private static readonly List<int> ProjectionOffsets = new List<int>();
+        private static int _previewCount;
+        private static bool _previewConstrained;
         private static bool _expanded;
         private static bool _sampling;
         private static int _dragControl;
@@ -45,6 +73,8 @@ namespace BlueTeamGames.CodeTogether
         {
             SceneView.duringSceneGui += OnSceneGUI;
             EditorApplication.update += RefreshGuideColor;
+            EditorApplication.projectChanged += InvalidateSceneId;
+            EditorSceneManager.sceneSaved += _ => InvalidateSceneId();
         }
 
         private static void RefreshGuideColor()
@@ -64,7 +94,7 @@ namespace BlueTeamGames.CodeTogether
 
                 _favoriteColorName = name;
                 _guideColor = ParticipantPalette.Presets[i].Color;
-                SceneView.RepaintAll();
+                if (Store.Guides.Count != 0 || HasPreview) SceneViewInvalidation.Request();
                 return;
             }
         }
@@ -75,24 +105,39 @@ namespace BlueTeamGames.CodeTogether
             CancelStroke();
             if (SceneView.lastActiveSceneView != null)
                 SceneView.lastActiveSceneView.Focus();
-            SceneView.RepaintAll();
+            SceneViewInvalidation.Request();
         }
 
         internal static void DeleteAll()
         {
-            Store.DeleteAll(GetSceneId(), LocalOwner);
+            if (Store.DeleteAll(GetSceneId(), LocalOwner) == 0) return;
             _selected = null;
-            SceneView.RepaintAll();
+            SceneViewInvalidation.Request();
         }
 
-        private static string GetSceneId()
+        internal static void ConfirmDeleteAll()
+        {
+            if (EditorUtility.DisplayDialog("Erase Guides", "Erase your guides in the active scene?", "Erase", "Cancel"))
+                DeleteAll();
+        }
+
+        internal static string GetSceneId()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage() != null)
                 return string.Empty;
 
-            string path = SceneManager.GetActiveScene().path;
-            return string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path);
+            Scene scene = SceneManager.GetActiveScene();
+            if (!_sceneIdValid || _sceneHandle != scene.handle)
+            {
+                _sceneHandle = scene.handle;
+                string path = scene.path;
+                _sceneId = string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path);
+                _sceneIdValid = true;
+            }
+            return _sceneId;
         }
+
+        private static void InvalidateSceneId() => _sceneIdValid = false;
 
         private static void OnSceneGUI(SceneView view)
         {
@@ -165,10 +210,13 @@ namespace BlueTeamGames.CodeTogether
             {
                 if (current.type == EventType.MouseDown && current.button == 0)
                 {
-                    _selected = FindGuide(sceneId, current.mousePosition);
-                    if (_selected != null)
-                        current.Use();
-                    view.Repaint();
+                    SceneGuide selected = FindGuide(sceneId, current.mousePosition);
+                    if (selected != null) current.Use();
+                    if (_selected != selected)
+                    {
+                        _selected = selected;
+                        view.Repaint();
+                    }
                 }
 
                 return;
@@ -304,28 +352,29 @@ namespace BlueTeamGames.CodeTogether
             Handles.BeginGUI();
             try
             {
-                GUILayout.BeginArea(rect);
                 using (new EditorGUI.DisabledScope(!canDraw))
                 {
                     if (_expanded)
                     {
-                        GUILayout.BeginHorizontal();
-                        if (GUILayout.Button("»", EditorStyles.miniButtonLeft, GUILayout.Width(24f)))
+                        if (GUI.Button(DrawingToolbarLayout.GetButtonRect(rect, 0), "»", EditorStyles.miniButton))
                         {
                             _expanded = false;
                             CancelStroke(view);
                         }
 
-                        int next = GUILayout.Toolbar((int)_tool, ToolLabels, EditorStyles.miniButton, GUILayout.ExpandWidth(true));
-                        if (next != (int)_tool)
+                        for (int i = 0; i < ToolLabels.Length; i++)
                         {
-                            CancelStroke(view);
-                            _tool = (GuideTool)next;
+                            if (GUI.Toggle(DrawingToolbarLayout.GetButtonRect(rect, i + 1), (int)_tool == i, ToolLabels[i], EditorStyles.miniButton) &&
+                                i != (int)_tool)
+                            {
+                                CancelStroke(view);
+                                _tool = (GuideTool)i;
+                            }
                         }
 
                         using (new EditorGUI.DisabledScope(_selected == null || _selected.SceneId != sceneId || _selected.OwnerId != LocalOwner))
                         {
-                            if (GUILayout.Button("Delete Selected", EditorStyles.miniButtonRight, GUILayout.Width(101f)))
+                            if (GUI.Button(DrawingToolbarLayout.GetButtonRect(rect, DrawingToolbarLayout.DeleteSelected), "Delete Selected", EditorStyles.miniButton))
                             {
                                 Store.Delete(sceneId, LocalOwner, _selected);
                                 _selected = null;
@@ -333,16 +382,15 @@ namespace BlueTeamGames.CodeTogether
                             }
                         }
 
-                        GUILayout.EndHorizontal();
+                        if (GUI.Button(DrawingToolbarLayout.GetButtonRect(rect, DrawingToolbarLayout.DeleteAll), "Delete All Mine", EditorStyles.miniButton))
+                            ConfirmDeleteAll();
                     }
-                    else if (GUILayout.Button("Drawing Tools", EditorStyles.miniButton))
+                    else if (GUI.Button(rect, "Drawing Tools", EditorStyles.miniButton))
                     {
                         _expanded = true;
                         _tool = GuideTool.Select;
                     }
                 }
-
-                GUILayout.EndArea();
             }
             finally
             {
@@ -406,31 +454,38 @@ namespace BlueTeamGames.CodeTogether
             }
             else if (_inputView == view && GUIUtility.hotControl == control && (current.type == EventType.MouseDrag || (current.type == EventType.MouseUp && current.button == 0)))
             {
+                bool changed = true;
                 if (_tool == GuideTool.Pencil)
-                    GuideGeometry.TryAddPencilPoint(Points, point, DrawingSettingsWindow.MinSegment);
+                    changed = GuideGeometry.TryAddPencilPoint(Points, point, DrawingSettingsWindow.MinSegment);
                 else if (Points.Count == 1)
                     Points.Add(point);
                 else
-                    Points[1] = point;
-
-                if (current.type == EventType.MouseUp)
                 {
-                    FinishStroke(view, current.shift);
+                    changed = !Points[1].Equals(point);
+                    Points[1] = point;
                 }
-                else
-                    UpdatePreview(current.shift);
 
+                bool constrained = current.shift && (_tool == GuideTool.Oval || _tool == GuideTool.Rectangle);
+                if (current.type == EventType.MouseUp) FinishStroke(view, constrained);
+                else if (changed || constrained != _previewConstrained)
+                {
+                    _previewConstrained = constrained;
+                    UpdatePreview(constrained);
+                    view.Repaint();
+                }
                 current.Use();
-                view.Repaint();
             }
         }
 
+        private static readonly ProfilerMarker PerformanceMarker = new ProfilerMarker("CodeTogether.Drawing.Preview");
+
         private static void UpdatePreview(bool constrained)
         {
+            using var sample = PerformanceMarker.Auto();
             GuideGeometry.BuildPath(_tool, Points, constrained, DrawingSettingsWindow.Smoothing, Path);
-            GuideGeometry.SamplePath(Path, _strokeFollowSurfaces, ProjectSample, WorldPath);
-            if (_preview == null || _preview.Length != WorldPath.Count)
-                _preview = new Vector3[WorldPath.Count];
+            GuideGeometry.RefreshSamples(Path, _strokeFollowSurfaces, ProjectSample, ProjectedPath, ProjectionOffsets, WorldPath);
+            _previewCount = WorldPath.Count;
+            if (_preview.Length < _previewCount) _preview = new Vector3[Mathf.Max(_previewCount, Mathf.Max(64, _preview.Length * 2))];
             WorldPath.CopyTo(_preview);
         }
 
@@ -459,15 +514,16 @@ namespace BlueTeamGames.CodeTogether
 
         private static void FinishStroke(SceneView view, bool constrained)
         {
-            UpdatePreview(constrained);
+            GuideGeometry.BuildPath(_tool, Points, constrained, DrawingSettingsWindow.Smoothing, Path);
             if (Path.Count >= 2 && (Path.Count > 2 || (Path[1] - Path[0]).sqrMagnitude > 0.000001f))
             {
-                _selected = new SceneGuide(_inputScene, LocalOwner, _preview);
-                Store.Add(_selected);
+                // Reproject once against the current scene, even if the draft reused unchanged samples.
+                GuideGeometry.SamplePath(Path, _strokeFollowSurfaces, ProjectSample, WorldPath);
+                _selected = Store.Add(new SceneGuide(_inputScene, LocalOwner, WorldPath.ToArray()));
             }
 
             CancelStroke(view);
-            SceneView.RepaintAll();
+            SceneViewInvalidation.Request();
         }
 
         private static void CancelStroke(SceneView view = null)
@@ -478,7 +534,11 @@ namespace BlueTeamGames.CodeTogether
             _dragControl = 0;
             Points.Clear();
             Path.Clear();
-            _preview = null;
+            _previewCount = 0;
+            _previewConstrained = false;
+            ProjectedPath.Clear();
+            ProjectionOffsets.Clear();
+            WorldPath.Clear();
             _inputView = null;
             _inputScene = null;
         }
@@ -512,30 +572,67 @@ namespace BlueTeamGames.CodeTogether
         private static void RenderGuides(string sceneId, SceneView view)
         {
             float width = DrawingSettingsWindow.Width;
-            using (new Handles.DrawingScope(_guideColor))
+            IReadOnlyList<SceneGuide> guides = Store.Guides;
+            for (int i = 0; i < guides.Count; i++)
             {
-                for (int i = 0; i < Store.Guides.Count; i++)
-                {
-                    SceneGuide guide = Store.Guides[i];
-                    if (guide.SceneId == sceneId)
-                        Handles.DrawAAPolyLine(guide == _selected ? width + 1f : width, guide.Path);
-                }
+                SceneGuide guide = guides[i];
+                if (guide.SceneId != sceneId) continue;
+                using (new Handles.DrawingScope(UnityGuideSync.GuideColor(guide, _guideColor)))
+                    Handles.DrawAAPolyLine(guide == _selected ? width + 1f : width, guide.Path);
+            }
 
-                if (_inputView == view && _preview != null && _preview.Length > 1)
-                    Handles.DrawAAPolyLine(width, _preview);
+            if (_inputView == view && HasPreview)
+            {
+                using (new Handles.DrawingScope(LocalGuideColor))
+                    Handles.DrawAAPolyLine(width, _previewCount, _preview);
             }
         }
     }
 
     internal static class DrawingToolbarLayout
     {
+        private const float LeftInset = 44f;
+        private const float TopInset = 8f;
+        private const float MinGizmoInset = 100f;
+        private const float GizmoInset = 112f;
+        private const float BelowGizmoInset = 102f;
+        private const float ButtonHeight = 19f;
+        private const float Gap = 2f;
+        private static readonly float[] Widths = { 24f, 48f, 38f, 48f, 48f, 40f, 66f, 78f, 101f, 98f };
+        internal const int DeleteSelected = 8;
+        internal const int DeleteAll = 9;
+
         internal static Rect GetRect(float viewWidth, bool expanded)
         {
-            const float leftInset = 8f;
-            const float gizmoInset = 120f;
-            float rightEdge = Mathf.Max(0f, viewWidth - gizmoInset);
-            float width = Mathf.Clamp(rightEdge - leftInset, 0f, expanded ? 472f : 105f);
-            return new Rect(rightEdge - width, 28f, width, 22f);
+            float spaceBesideToolbar = viewWidth - LeftInset - 105f;
+            bool fitsBesideGizmo = spaceBesideToolbar >= MinGizmoInset;
+            float rightInset = fitsBesideGizmo ? Mathf.Min(GizmoInset, spaceBesideToolbar) : 8f;
+            float rightEdge = Mathf.Max(LeftInset, viewWidth - rightInset);
+            float width = Mathf.Min(rightEdge - LeftInset, expanded ? 607f : 105f);
+            var area = new Rect(rightEdge - width, fitsBesideGizmo ? TopInset : BelowGizmoInset, width, ButtonHeight);
+            if (expanded) area.yMax = GetButtonRect(area, DeleteAll).yMax;
+            return area;
+        }
+
+        internal static Rect GetButtonRect(Rect area, int index)
+        {
+            float rowWidth = 0f;
+            float buttonOffset = 0f;
+            float y = area.yMin;
+            for (int i = 0; i < Widths.Length; i++)
+            {
+                float width = Mathf.Min(Widths[i], area.width);
+                float offset = rowWidth > 0f ? rowWidth + Gap : 0f;
+                if (offset + width > area.width)
+                {
+                    if (i > index) break;
+                    offset = 0f;
+                    y += ButtonHeight + Gap;
+                }
+                if (i == index) buttonOffset = offset;
+                rowWidth = offset + width;
+            }
+            return new Rect(area.xMax - rowWidth + buttonOffset, y, Mathf.Min(Widths[index], area.width), ButtonHeight);
         }
     }
 }

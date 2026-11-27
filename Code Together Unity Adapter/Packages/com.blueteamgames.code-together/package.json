@@ -4,6 +4,7 @@
   "displayName": "Code Together",
   "description": "Code Together collaboration tools for the Unity Editor.",
   "unity": "6000.3",
+  "dependencies": { "com.unity.inputsystem": "1.19.0" },
   "author": {
     "name": "Blue Team Games"
   }

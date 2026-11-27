@@ -1,5 +1,7 @@
 # Code Together for Unity
 
+[Technical Design](DESIGN.md)
+
 ![Code Together for Unity](docs/images/banner.webp)
 
 The Unity adapter adds a Code Together panel and drawing tools to the Unity Editor. The current development build supports the shared local display name and favorite color, plus hosting and joining sessions on Windows.

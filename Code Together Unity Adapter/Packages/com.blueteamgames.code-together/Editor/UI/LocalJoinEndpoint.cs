@@ -11,16 +11,34 @@ namespace BlueTeamGames.CodeTogether
 
         internal static (string Address, int Port) Load()
         {
-            return ReadSaved(EditorPrefs.GetString(PreferenceKey, string.Empty));
+            var preferences = SharedConnectionPreferences.Current;
+            string url = preferences.Read(SharedConnectionPreferences.LastEndpoint);
+            if (url == null && EditorPrefs.HasKey(PreferenceKey))
+            {
+                var legacy = ReadSaved(EditorPrefs.GetString(PreferenceKey, string.Empty));
+                if (!string.IsNullOrEmpty(legacy.Address))
+                {
+                    url = new UriBuilder("ws", legacy.Address, legacy.Port).Uri.AbsoluteUri;
+                    if (preferences.Write(SharedConnectionPreferences.LastEndpoint, url, false))
+                        EditorPrefs.DeleteKey(PreferenceKey);
+                    else
+                        url = preferences.Read(SharedConnectionPreferences.LastEndpoint) ?? url;
+                }
+            }
+            else if (url != null && EditorPrefs.HasKey(PreferenceKey))
+                EditorPrefs.DeleteKey(PreferenceKey);
+
+            string endpoint = SavedConnectionStore.Normalize(url);
+            return endpoint != null && Uri.TryCreate(endpoint, UriKind.Absolute, out Uri parsed) ? (parsed.Host, parsed.Port) : (string.Empty, DefaultPort);
         }
 
         internal static string Save(string address, int port)
         {
             string error = Validate(address, port, out string normalized);
-            if (error == null)
-                EditorPrefs.SetString(PreferenceKey, normalized + "\n" + port.ToString(CultureInfo.InvariantCulture));
-
-            return error;
+            if (error != null) return error;
+            string endpoint = new UriBuilder("ws", normalized, port).Uri.AbsoluteUri;
+            return SharedConnectionPreferences.Current.Write(SharedConnectionPreferences.LastEndpoint, endpoint)
+                ? null : "Could not save the address to the shared profile.";
         }
 
         internal static (string Address, int Port) ReadSaved(string value)

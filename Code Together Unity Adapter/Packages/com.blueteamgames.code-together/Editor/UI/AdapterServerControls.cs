@@ -12,9 +12,55 @@ namespace BlueTeamGames.CodeTogether
 {
     internal sealed partial class DrawingSettingsWindow
     {
+        internal sealed class MaxPlayersControl : VisualElement
+        {
+            private readonly SliderInt _slider;
+            private readonly IntegerField _input;
+
+            internal MaxPlayersControl(string controlName)
+            {
+                name = controlName;
+                AddToClassList("ct-max-players");
+                _slider = new SliderInt("Max Users", ManagedServerCatalog.MinPlayers, ManagedServerCatalog.SliderMaxPlayers)
+                {
+                    name = "max-players-slider", value = ManagedServerCatalog.DefaultMaxPlayers
+                };
+                _slider.AddToClassList("ct-max-players-slider");
+                _input = new IntegerField
+                {
+                    name = "max-players-input", value = ManagedServerCatalog.DefaultMaxPlayers,
+                    tooltip = "Max Users. Enter any whole number of at least 2."
+                };
+                _input.AddToClassList("ct-max-players-input");
+                Add(_slider);
+                Add(_input);
+                _slider.RegisterValueChangedCallback(evt => _input.SetValueWithoutNotify(evt.newValue));
+                _input.RegisterValueChangedCallback(evt => SetSliderValue(evt.newValue));
+            }
+
+            internal int Value
+            {
+                get => _input.value;
+                set
+                {
+                    SetSliderValue(value);
+                    _input.SetValueWithoutNotify(value);
+                }
+            }
+
+            private void SetSliderValue(int value) => _slider.SetValueWithoutNotify(Mathf.Clamp(value, _slider.lowValue, _slider.highValue));
+        }
+        internal static string GetHostingBlock(string phase, bool busy, bool hostRunning)
+        {
+            if (hostRunning) return "Stop the running host under Local Servers before rehosting.";
+            if (phase == null) return "Shared Perspective is still connecting. Check its status in the Connection tab and try again.";
+            if (phase == "active") return "Leave the current session before rehosting.";
+            return phase != "idle" || busy ? "Wait for the current connection action to finish, then try again." : null;
+        }
+
         private sealed class ServerControls
         {
-            private const string RuntimeKey = "CodeTogether.SharedPerspectiveFolder";
+            private const string LegacyRuntimeKey = "CodeTogether.SharedPerspectiveFolder";
             private const string DownloadUrl = "https://github.com/KD-Kevin/Shared-Perspective";
             private const string ScriptPath = "Packages/com.blueteamgames.code-together/Editor/UI/ManagedServer.mjs";
             private static Process _coordinatorProcess;
@@ -34,6 +80,14 @@ namespace BlueTeamGames.CodeTogether
             private VisualElement _setupActions;
             private Button _startCoordinator;
             private VisualElement _host;
+            private TextField _hostName;
+            private IntegerField _hostPort;
+            private Foldout _hostSettings;
+            private MaxPlayersControl _hostMaxUsers;
+            private TextField _hostPassword;
+            private HelpBox _rehostPasswordNotice;
+            private Button _cancelRehost;
+            private VisualElement _localServers;
             private VisualElement _rows;
             private Label _serverError;
             private Button _hostButton;
@@ -47,10 +101,63 @@ namespace BlueTeamGames.CodeTogether
                 if (client == null) return;
 
                 _catalog = new ManagedServerCatalog(LocalCoordinatorProtocol.FindProfileDirectory());
-                _runtime = LocalServerRuntime.Find(EditorPrefs.GetString(RuntimeKey, ""), Application.dataPath);
+                var preferences = SharedConnectionPreferences.Current;
+                string folder = preferences.Read(SharedConnectionPreferences.RuntimeFolder);
+                string legacy = folder == null ? EditorPrefs.GetString(LegacyRuntimeKey, "") : "";
+                _runtime = LocalServerRuntime.Find(folder ?? legacy, Application.dataPath);
+                if (folder != null || _runtime != null && preferences.Write(SharedConnectionPreferences.RuntimeFolder, _runtime.ServerDirectory, false))
+                    EditorPrefs.DeleteKey(LegacyRuntimeKey);
             }
 
             internal bool NeedsRuntime => _client != null && _runtime == null;
+            internal bool SupportsHosting => _client != null;
+            internal List<ManagedServerRecord> ManagedServers { get; private set; } = new List<ManagedServerRecord>();
+
+            internal bool IsHosting(CoordinatorServer session)
+            {
+                string discovery = LocalCoordinatorProtocol.FindDiscoveryDirectory();
+                return ManagedServers.Exists(host => ManagedServerCatalog.IsHostingSession(host, session, discovery));
+            }
+
+            internal bool CanEditSession(CoordinatorServer session)
+            {
+                string discovery = LocalCoordinatorProtocol.FindDiscoveryDirectory();
+                return ManagedServers.Exists(host => host.SettingsPipe?.IsValid == true &&
+                    ManagedServerCatalog.IsHostingSession(host, session, discovery));
+            }
+
+            internal System.Threading.Tasks.Task<string> UpdateSession(CoordinatorServer session, string name, int maxUsers, string password) =>
+                _catalog.UpdateSettings(session, name, maxUsers, password);
+
+            internal void Rehost(HostedConnection entry)
+            {
+                if (!SupportsHosting || OpenDownloadIfMissing()) return;
+                string blocked = GetHostingBlock(_client.State?.phase, _client.Busy, _catalog.Read().Exists(server => !server.Standalone && server.Running));
+                if (blocked != null)
+                {
+                    EditorUtility.DisplayDialog("Rehost Session", blocked, "OK");
+                    return;
+                }
+                if (!entry.passwordRequired)
+                {
+                    StartHost(entry.name, entry.port, string.Empty, entry.maxUsers);
+                    return;
+                }
+
+                _hostName.value = entry.name;
+                _hostPort.value = entry.port;
+                _hostMaxUsers.Value = entry.maxUsers;
+                _hostPassword.SetValueWithoutNotify(string.Empty);
+                _hostSettings.value = true;
+                _rehostPasswordNotice.style.display = DisplayStyle.Flex;
+                _cancelRehost.style.display = DisplayStyle.Flex;
+                _hostButton.text = "Rehost Session";
+                _host.schedule.Execute(() =>
+                {
+                    if (_page is ScrollView scroll) scroll.ScrollTo(_host);
+                    _hostPassword.Focus();
+                });
+            }
 
             internal bool OpenDownloadIfMissing()
             {
@@ -65,10 +172,10 @@ namespace BlueTeamGames.CodeTogether
             {
                 _host = AddCard(_page, "Host a Session");
                 _hostButton = AddHostForm(_host);
-                VisualElement servers = AddCard(_page, "Local Servers");
+                _localServers = AddCard(_page, "Local Servers");
                 _rows = new VisualElement();
-                servers.Add(_rows);
-                _serverError = AddStatus(servers);
+                _localServers.Add(_rows);
+                _serverError = AddStatus(_localServers);
                 if (_client == null)
                     _host.SetEnabled(false);
             }
@@ -113,6 +220,7 @@ namespace BlueTeamGames.CodeTogether
                 if (DateTime.UtcNow < _nextRead) return;
                 _nextRead = DateTime.UtcNow.AddMilliseconds(750);
                 List<ManagedServerRecord> servers = _catalog.Read();
+                ManagedServers = servers;
                 bool hosted = servers.Exists(server => !server.Standalone && server.Running);
                 _hostButton.SetEnabled(NeedsRuntime || (idle && !busy && !hosted));
                 TryJoinHost(servers, state, busy);
@@ -130,9 +238,11 @@ namespace BlueTeamGames.CodeTogether
                     _runtimeError.style.display = DisplayStyle.Flex;
                     return;
                 }
-                EditorPrefs.SetString(RuntimeKey, runtime.ServerDirectory);
+                bool saved = SharedConnectionPreferences.Current.Write(SharedConnectionPreferences.RuntimeFolder, runtime.ServerDirectory);
+                if (saved) EditorPrefs.DeleteKey(LegacyRuntimeKey);
                 SetRuntime(runtime);
                 if (_client.State == null) StartCoordinator();
+                if (!saved) _runtimeError.text = "Could not save the runtime folder to the shared profile.";
             }
 
             private void SetRuntime(LocalServerRuntime runtime)
@@ -173,32 +283,68 @@ namespace BlueTeamGames.CodeTogether
             private Button AddHostForm(VisualElement card)
             {
                 var name = new TextField("Session Name") { value = "Code Together Session" };
-                var port = new IntegerField("Port") { value = 8080, tooltip = "Use 0 to select an available port automatically." };
+                var port = new IntegerField("Port") { name = "host-port", value = 8080, tooltip = "Use 0 to select an available port automatically." };
+                var maxUsers = new MaxPlayersControl("host-max-users");
                 var password = new TextField("Password")
                 {
                     name = "host-password",
                     isPasswordField = true,
+                    maxLength = 256,
                     tooltip = "Optional. Leave blank to start without a password."
                 };
+                _hostName = name;
+                _hostPort = port;
+                _hostMaxUsers = maxUsers;
+                _hostPassword = password;
                 card.Add(name);
-                card.Add(port);
-                card.Add(password);
+                _hostSettings = new Foldout { name = "host-settings", text = "Settings", value = false };
+                card.Add(_hostSettings);
+                _hostSettings.Add(port);
+                _hostSettings.Add(maxUsers);
+                _hostSettings.Add(password);
+                _rehostPasswordNotice = new HelpBox("This session previously required a password. Enter one to rehost it.", HelpBoxMessageType.Info);
+                _rehostPasswordNotice.style.display = DisplayStyle.None;
+                card.Add(_rehostPasswordNotice);
+                _cancelRehost = AddButton(card, "Cancel Rehost", ClearRehost);
+                _cancelRehost.style.display = DisplayStyle.None;
                 return AddButton(card, "Host Session", () =>
                 {
                     if (OpenDownloadIfMissing() || _client.State?.phase != "idle" || _client.Busy) return;
-                    string script = Path.GetFullPath(ScriptPath);
-                    var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(ScriptPath);
-                    if (package != null)
-                        script = Path.Combine(package.resolvedPath, "Editor", "UI", "ManagedServer.mjs");
-                    string error = _catalog.Start(_runtime, script, name.value, port.value, password.value, out string id);
-                    _serverError.text = error ?? "Starting " + name.value.Trim() + ".";
-                    if (error != null) return;
-                    _pendingHostId = id;
-                    _pendingPassword = password.value;
-                    _pendingUntil = DateTime.UtcNow.AddSeconds(20);
-                    password.SetValueWithoutNotify(string.Empty);
-                    _nextRead = DateTime.MinValue;
-                });
+                    if (_rehostPasswordNotice.style.display.value == DisplayStyle.Flex && string.IsNullOrEmpty(password.value))
+                    {
+                        _hostSettings.value = true;
+                        password.Focus();
+                        return;
+                    }
+                    if (StartHost(name.value, port.value, password.value, maxUsers.Value))
+                        ClearRehost();
+                }, true);
+            }
+
+            private void ClearRehost()
+            {
+                _hostPassword.SetValueWithoutNotify(string.Empty);
+                _rehostPasswordNotice.style.display = DisplayStyle.None;
+                _cancelRehost.style.display = DisplayStyle.None;
+                _hostButton.text = "Host Session";
+            }
+
+            private bool StartHost(string name, int port, string password, int maxUsers)
+            {
+                string script = Path.GetFullPath(ScriptPath);
+                var package = UnityEditor.PackageManager.PackageInfo.FindForAssetPath(ScriptPath);
+                if (package != null)
+                    script = Path.Combine(package.resolvedPath, "Editor", "UI", "ManagedServer.mjs");
+                string error = _catalog.Start(_runtime, script, name, port, password, out string id, maxUsers);
+                if (error != null) _hostSettings.value = true;
+                _serverError.text = error ?? "Starting " + name.Trim() + ".";
+                if (_page is ScrollView scroll) _localServers.schedule.Execute(() => scroll.ScrollTo(_localServers));
+                if (error != null) return false;
+                _pendingHostId = id;
+                _pendingPassword = password;
+                _pendingUntil = DateTime.UtcNow.AddSeconds(20);
+                _nextRead = DateTime.MinValue;
+                return true;
             }
 
             private void TryJoinHost(List<ManagedServerRecord> servers, CoordinatorState state, bool busy)
@@ -218,21 +364,25 @@ namespace BlueTeamGames.CodeTogether
             private void RefreshRows(List<ManagedServerRecord> servers, bool canJoin)
             {
                 var snapshot = new StringBuilder().Append(canJoin);
+                bool hasRows = false;
                 for (int i = 0; i < servers.Count; i++)
                 {
                     ManagedServerRecord server = servers[i];
+                    if (!server.ShowInLocalServers) continue;
+                    hasRows = true;
                     snapshot.Append('|').Append(server.Id).Append('|').Append(server.Running).Append('|').Append(server.Stopping).Append('|').Append(server.Status);
                 }
                 string rows = snapshot.ToString();
                 if (rows == _lastRows) return;
                 _lastRows = rows;
                 _rows.Clear();
-                if (servers.Count == 0) AddNote(_rows, "No servers started from the adapter.");
+                if (!hasRows) AddNote(_rows, "No local servers running.");
                 for (int i = 0; i < servers.Count; i++)
                 {
                     ManagedServerRecord server = servers[i];
+                    if (!server.ShowInLocalServers) continue;
                     string status = server.Running ? server.Stopping ? "Stopping" : server.Port > 0 ? "Running on port " + server.Port : "Starting"
-                        : server.Stopping ? "Stopped" : server.Port > 0 || string.IsNullOrEmpty(server.Status) ? "Exited" : server.Status;
+                        : server.Port > 0 || string.IsNullOrEmpty(server.Status) ? "Exited" : server.Status;
                     AddNote(_rows, server.Name + " / " + (server.Standalone ? "Standalone" : "Hosted") + " / " + status);
                     if (server.Running && !server.Stopping && server.Port > 0 && canJoin)
                     {
@@ -243,7 +393,7 @@ namespace BlueTeamGames.CodeTogether
                             if (OpenDownloadIfMissing() || _client.State?.phase != "idle" || _client.Busy) return;
                             _client.Request("join", MakeJoinOptions(Address(server.Port), password.value));
                             password.SetValueWithoutNotify(string.Empty);
-                        });
+                        }, true);
                     }
                     if (!server.Running || !server.Stopping)
                         AddButton(_rows, server.Running ? "Stop Server" : "Dismiss", () => StopServer(server));
@@ -262,6 +412,12 @@ namespace BlueTeamGames.CodeTogether
                 _nextRead = DateTime.MinValue;
             }
 
+            internal string LeaveSession()
+            {
+                _nextRead = DateTime.MinValue;
+                return _catalog?.LeaveSession(_client);
+            }
+
             private static string Address(int port) => new UriBuilder("ws", "127.0.0.1", port).Uri.AbsoluteUri;
 
             private static Label AddStatus(VisualElement parent)
@@ -272,10 +428,10 @@ namespace BlueTeamGames.CodeTogether
                 return label;
             }
 
-            private static Button AddButton(VisualElement parent, string text, Action click)
+            private static Button AddButton(VisualElement parent, string text, Action click, bool primary = false)
             {
                 var button = new Button(click) { name = text.Replace(' ', '-'), text = text };
-                button.AddToClassList("ct-secondary");
+                button.AddToClassList(primary ? "ct-primary" : "ct-secondary");
                 parent.Add(button);
                 return button;
             }

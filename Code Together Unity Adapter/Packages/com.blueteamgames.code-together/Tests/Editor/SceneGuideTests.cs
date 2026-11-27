@@ -1,11 +1,142 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace BlueTeamGames.CodeTogether.Tests
 {
     public sealed class SceneGuideTests
     {
+        [Test]
+        public void GuidePreviewReprojectsOnlyChangedSuffix()
+        {
+            var path = new List<Vector2> { new Vector2(0, 0), new Vector2(1, 0), new Vector2(2, 0) };
+            var previous = new List<Vector2>();
+            var offsets = new List<int>();
+            var samples = new List<Vector3>();
+            var fresh = new List<Vector3>();
+            int projections = 0;
+            Vector3 Project(Vector2 point) { projections++; return new Vector3(point.x, 4, point.y); }
+
+            GuideGeometry.RefreshSamples(path, true, Project, previous, offsets, samples);
+            Assert.That(projections, Is.EqualTo(9));
+            projections = 0;
+            GuideGeometry.RefreshSamples(path, true, Project, previous, offsets, samples);
+            Assert.That(projections, Is.Zero);
+
+            path[2] = new Vector2(3, 0);
+            GuideGeometry.RefreshSamples(path, true, Project, previous, offsets, samples);
+            Assert.That(projections, Is.EqualTo(8));
+            GuideGeometry.SamplePath(path, true, Project, fresh);
+            Assert.That(samples, Is.EqualTo(fresh));
+        }
+
+        [Test]
+        public void SharedGuidePointsRoundTripAndLongStrokesPreserveContinuity()
+        {
+            var points = new Vector3[UnityGuideSync.MaxPoints + 2];
+            for (int i = 0; i < points.Length; i++) points[i] = new Vector3(i, -1.25f, 3.5f);
+            var store = new SceneGuideStore(pointLimit: UnityGuideSync.MaxPoints);
+            store.Add(new SceneGuide("scene", UnityGuideSync.LocalOwner, points));
+            Assert.That(store.Guides.Count, Is.EqualTo(2));
+            Assert.That(store.Guides[0].Path[UnityGuideSync.MaxPoints - 1], Is.EqualTo(store.Guides[1].Path[0]));
+            for (int i = 0; i < store.Guides.Count; i++)
+            {
+                Vector3[] stroke = store.Guides[i].Path;
+                Assert.That(UnityGuideSync.TryDecode(UnityGuideSync.Encode(stroke), out Vector3[] decoded), Is.True);
+                Assert.That(decoded, Is.EqualTo(stroke));
+            }
+            Assert.That(UnityGuideSync.TryDecode("not base64", out _), Is.False);
+        }
+
+        [Test]
+        public void SceneDeltaReconstructsInsertionDeletionAndReplacement()
+        {
+            byte[] before = { 1, 2, 3, 4 };
+            byte[][] cases = { new byte[] { 1, 9, 2, 3, 4 }, new byte[] { 1, 4 }, new byte[] { 1, 8, 9, 4 }, before };
+            for (int i = 0; i < cases.Length; i++)
+            {
+                byte[] after = cases[i];
+                (int prefix, int suffix) = SceneSyncSnapshot.Difference(before, after);
+                var inserted = new byte[after.Length - prefix - suffix];
+                System.Array.Copy(after, prefix, inserted, 0, inserted.Length);
+                Assert.That(SceneSyncSnapshot.ApplyDifference(before, inserted, prefix, suffix), Is.EqualTo(after));
+            }
+        }
+
+        [Test]
+        public void SceneSyncAppliesHierarchyAndKeepsTransientObjectsLocal()
+        {
+            Scene original = SceneManager.GetActiveScene();
+            Scene source = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            Scene target = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            string path = "Assets/CodeTogetherSceneSyncTest_" + System.Guid.NewGuid().ToString("N") + ".unity";
+            try
+            {
+                var root = new GameObject("Synchronized");
+                SceneManager.MoveGameObjectToScene(root, source);
+                var child = new GameObject("Child", typeof(BoxCollider));
+                SceneManager.MoveGameObjectToScene(child, source);
+                child.transform.SetParent(root.transform, false);
+                child.transform.localPosition = new Vector3(3, 2, 1);
+                child.GetComponent<BoxCollider>().size = new Vector3(2, 3, 4);
+                var senderPresence = new GameObject("Sender Presence");
+                SceneManager.MoveGameObjectToScene(senderPresence, source);
+                senderPresence.hideFlags = HideFlags.HideAndDontSave;
+                var previous = new GameObject("Replaced");
+                SceneManager.MoveGameObjectToScene(previous, target);
+                var receiverPresence = new GameObject("Receiver Presence");
+                SceneManager.MoveGameObjectToScene(receiverPresence, target);
+                receiverPresence.hideFlags = HideFlags.HideAndDontSave;
+                Assert.That(EditorSceneManager.SaveScene(target, path), Is.True);
+                SceneManager.SetActiveScene(target);
+
+                Assert.That(SceneSyncSnapshot.Apply(target, SceneSyncSnapshot.Read(source)), Is.Zero);
+                Assert.That(previous == null, Is.True);
+                Assert.That(receiverPresence.scene, Is.EqualTo(target));
+                GameObject[] roots = target.GetRootGameObjects();
+                Assert.That(System.Array.Find(roots, item => item.name == "Sender Presence"), Is.Null);
+                GameObject synchronized = System.Array.Find(roots, item => item.name == root.name);
+                Assert.That(synchronized, Is.Not.Null);
+                Transform syncedChild = synchronized.transform.GetChild(0);
+                Assert.That(syncedChild.localPosition, Is.EqualTo(child.transform.localPosition));
+                Assert.That(syncedChild.GetComponent<BoxCollider>().size, Is.EqualTo(child.GetComponent<BoxCollider>().size));
+            }
+            finally
+            {
+                if (original.IsValid() && original.isLoaded) SceneManager.SetActiveScene(original);
+                if (target.IsValid() && target.isLoaded) EditorSceneManager.CloseScene(target, true);
+                if (source.IsValid() && source.isLoaded) EditorSceneManager.CloseScene(source, true);
+                AssetDatabase.DeleteAsset(path);
+            }
+        }
+
+        [Test]
+        public void ContextSnapshotOnlySerializesTheActiveScenesGuidesAndPing()
+        {
+            var guide = new SceneGuide("active", "local", new[] { new Vector3(1, 2, 3), new Vector3(4, 5, 6) });
+            var other = new SceneGuide("other", "remote", new[] { new Vector3(7, 8, 9) });
+            var ping = new ScenePingMessage(42, "active", new Vector3(-1, 0, 2));
+            SceneContextSnapshot exported = SceneContextSnapshot.Capture("active", "Assets/First.unity", 123, new[] { guide, other }, ping);
+            exported.preferredObjects = new[] {
+                new PreferredObjectInfo { kind = "folder", path = "Assets/Props" },
+                new PreferredObjectInfo { kind = "sceneObject", path = "Bridge/Gate", scenePath = "Assets/First.unity" }
+            };
+            exported = LocalCoordinatorProtocol.Read<SceneContextSnapshot>(LocalCoordinatorProtocol.Write(exported));
+            Assert.That(exported.version, Is.EqualTo(1));
+            Assert.That(exported.scenePath, Is.EqualTo("Assets/First.unity"));
+            Assert.That(exported.guides.Length, Is.EqualTo(1));
+            Assert.That(exported.guides[0].id, Is.EqualTo(guide.Id));
+            Assert.That(exported.guides[0].points[0], Is.EqualTo(new[] { 1f, 2f, 3f }));
+            Assert.That(exported.lastPing.userId, Is.EqualTo(42));
+            Assert.That(exported.lastPing.position, Is.EqualTo(new[] { -1f, 0f, 2f }));
+            Assert.That(exported.preferredObjects[0].path, Is.EqualTo("Assets/Props"));
+            Assert.That(exported.preferredObjects[1].scenePath, Is.EqualTo("Assets/First.unity"));
+            Assert.That(SceneContextSnapshot.Capture("other", "Assets/Other.unity", 123, new[] { guide }, ping).lastPing, Is.Null);
+        }
+
         [Test]
         public void GroundRayProjectsToFixedHeightAndSnapsOnlyPlanarCoordinates()
         {
@@ -100,16 +231,35 @@ namespace BlueTeamGames.CodeTogether.Tests
             Assert.That(store.Guides, Is.EqualTo(new[] { teammate, elsewhere }));
         }
 
-        [TestCase(800f, false, 105f)]
-        [TestCase(800f, true, 472f)]
-        [TestCase(160f, false, 32f)]
-        [TestCase(250f, true, 122f)]
-        public void ToolbarStaysRightAnchoredWithRoomForSceneGizmo(float viewWidth, bool expanded, float expectedWidth)
+        [TestCase(1356f, false, 105f, 112f, 8f, false)]
+        [TestCase(800f, true, 607f, 112f, 8f, false)]
+        [TestCase(586f, true, 430f, 112f, 8f, true)]
+        [TestCase(250f, true, 105f, 101f, 8f, true)]
+        [TestCase(180f, true, 128f, 8f, 102f, true)]
+        public void ToolbarStaysRightAnchoredAndKeepsEveryControlVisible(float viewWidth, bool expanded, float expectedWidth, float rightInset, float topInset, bool wraps)
         {
             Rect toolbar = DrawingToolbarLayout.GetRect(viewWidth, expanded);
 
             Assert.That(toolbar.width, Is.EqualTo(expectedWidth));
-            Assert.That(toolbar.xMax, Is.EqualTo(viewWidth - 120f));
+            Assert.That(toolbar.xMin, Is.GreaterThanOrEqualTo(44f));
+            Assert.That(toolbar.xMax, Is.EqualTo(viewWidth - rightInset));
+            Assert.That(toolbar.yMin, Is.EqualTo(topInset));
+            if (!expanded) return;
+            for (int i = 0; i <= DrawingToolbarLayout.DeleteAll; i++)
+            {
+                Rect button = DrawingToolbarLayout.GetButtonRect(toolbar, i);
+                Assert.That(button.xMin, Is.GreaterThanOrEqualTo(toolbar.xMin));
+                Assert.That(button.xMax, Is.LessThanOrEqualTo(toolbar.xMax));
+                Assert.That(button.yMax, Is.LessThanOrEqualTo(toolbar.yMax));
+                if (i == DrawingToolbarLayout.DeleteAll) continue;
+                Rect next = DrawingToolbarLayout.GetButtonRect(toolbar, i + 1);
+                Assert.That(button.Overlaps(next), Is.False);
+                if (next.yMin > button.yMin) Assert.That(button.xMax, Is.EqualTo(toolbar.xMax));
+            }
+            Rect deleteAll = DrawingToolbarLayout.GetButtonRect(toolbar, DrawingToolbarLayout.DeleteAll);
+            Assert.That(deleteAll.xMax, Is.EqualTo(toolbar.xMax));
+            Assert.That(deleteAll.yMax, Is.EqualTo(toolbar.yMax));
+            Assert.That(deleteAll.yMin > toolbar.yMin, Is.EqualTo(wraps));
         }
 
         [Test]

@@ -4,7 +4,9 @@
       "version": "file:com.blueteamgames.code-together",
       "depth": 0,
       "source": "embedded",
-      "dependencies": {}
+      "dependencies": {
+        "com.unity.inputsystem": "1.19.0"
+      }
     },
     "com.unity.ai.navigation": {
       "version": "2.0.12",

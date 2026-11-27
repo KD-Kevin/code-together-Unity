@@ -6,15 +6,15 @@ namespace BlueTeamGames.CodeTogether
     internal sealed partial class DrawingSettingsWindow : EditorWindow
     {
         private const string Prefix = "BlueTeamGames.CodeTogether.Drawing.";
-        internal static GuidePlane Plane => (GuidePlane)EditorPrefs.GetInt(Prefix + "Plane", (int)GuidePlane.Camera);
-        internal static bool FollowSurfaces => EditorPrefs.GetBool(Prefix + "FollowSurfaces", true);
+        internal static GuidePlane Plane => (GuidePlane)Mathf.Clamp(SharedAdapterSettings.Read("code-together.drawing.placement-plane", Prefix + "Plane", (int)GuidePlane.Camera), 0, 2);
+        internal static bool FollowSurfaces => SharedAdapterSettings.Read("code-together.drawing.follow-surfaces", Prefix + "FollowSurfaces", true);
         internal static float Height => EditorPrefs.GetFloat(Prefix + "Height", 0f);
-        internal static float Snap => EditorPrefs.GetFloat(Prefix + "Snap", 0.5f);
-        internal static float Width => EditorPrefs.GetFloat(Prefix + "Width", 2f);
+        internal static float Snap => SharedAdapterSettings.Read("code-together.drawing.snap-meters", Prefix + "Snap", 0.5f);
+        internal static float Width => SharedAdapterSettings.Read("code-together.drawing.line-width", Prefix + "Width", 2f);
         internal static int HeightMask => EditorPrefs.GetInt(Prefix + "HeightMask", ~0);
-        internal static float MinSegment => EditorPrefs.GetFloat(Prefix + "MinSegment", 0.05f);
-        internal static float Smoothing => EditorPrefs.GetFloat(Prefix + "Smoothing", 0.2f);
-        internal static bool PencilSnap => EditorPrefs.GetBool(Prefix + "PencilSnap");
+        internal static float MinSegment => SharedAdapterSettings.Read("code-together.drawing.pencil-min-segment-meters", Prefix + "MinSegment", 0.05f);
+        internal static float Smoothing => SharedAdapterSettings.Read("code-together.drawing.pencil-smoothing", Prefix + "Smoothing", 0.2f);
+        internal static bool PencilSnap => SharedAdapterSettings.Read("code-together.drawing.pencil-snap", Prefix + "PencilSnap", false);
 
         [MenuItem("Tools/Blue Team Games/Code Together/Adapter")]
         private static void Open()
@@ -40,13 +40,13 @@ namespace BlueTeamGames.CodeTogether
             float width = EditorGUILayout.Slider("Line Width", Width, 1f, 8f);
             if (EditorGUI.EndChangeCheck())
             {
-                EditorPrefs.SetInt(Prefix + "Plane", (int)plane);
+                SharedAdapterSettings.Write("code-together.drawing.placement-plane", (int)plane);
                 SetHeight(height);
-                EditorPrefs.SetBool(Prefix + "FollowSurfaces", follow);
+                SharedAdapterSettings.Write("code-together.drawing.follow-surfaces", follow);
                 EditorPrefs.SetInt(Prefix + "HeightMask", UnityEditorInternal.InternalEditorUtility.ConcatenatedLayersMaskToLayerMask(mask.value));
-                EditorPrefs.SetFloat(Prefix + "Snap", snap);
-                EditorPrefs.SetFloat(Prefix + "Width", width);
-                SceneView.RepaintAll();
+                SharedAdapterSettings.Write("code-together.drawing.snap-meters", snap);
+                SharedAdapterSettings.Write("code-together.drawing.line-width", width);
+                SceneViewInvalidation.Request();
             }
 
             using (new EditorGUI.DisabledScope(plane != GuidePlane.GroundXZ))
@@ -63,14 +63,14 @@ namespace BlueTeamGames.CodeTogether
             bool pencilSnap = EditorGUILayout.Toggle("Snap to Grid", PencilSnap);
             if (EditorGUI.EndChangeCheck())
             {
-                EditorPrefs.SetFloat(Prefix + "MinSegment", minSegment);
-                EditorPrefs.SetFloat(Prefix + "Smoothing", smoothing);
-                EditorPrefs.SetBool(Prefix + "PencilSnap", pencilSnap);
+                SharedAdapterSettings.Write("code-together.drawing.pencil-min-segment-meters", minSegment);
+                SharedAdapterSettings.Write("code-together.drawing.pencil-smoothing", smoothing);
+                SharedAdapterSettings.Write("code-together.drawing.pencil-snap", pencilSnap);
             }
 
             EditorGUILayout.Space();
-            if (GUILayout.Button("Erase All My Guides") && EditorUtility.DisplayDialog("Erase Guides", "Erase your guides in the active scene?", "Erase", "Cancel"))
-                SceneGuideOverlay.DeleteAll();
+            if (GUILayout.Button("Erase All My Guides"))
+                SceneGuideOverlay.ConfirmDeleteAll();
         }
     }
 }

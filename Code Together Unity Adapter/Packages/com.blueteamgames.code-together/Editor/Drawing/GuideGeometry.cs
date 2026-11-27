@@ -52,13 +52,33 @@ namespace BlueTeamGames.CodeTogether
 
             samples.Add(project(path[0]));
             for (int i = 1; i < path.Count; i++)
+                AppendSamples(path[i - 1], path[i], followSurfaces, project, samples);
+        }
+
+        internal static void RefreshSamples(IReadOnlyList<Vector2> path, bool followSurfaces, System.Func<Vector2, Vector3> project,
+            List<Vector2> previous, List<int> offsets, List<Vector3> samples)
+        {
+            int unchanged = 0;
+            while (unchanged < path.Count && unchanged < previous.Count && path[unchanged].Equals(previous[unchanged])) unchanged++;
+            int retained = unchanged == 0 ? 0 : offsets[unchanged - 1];
+            samples.RemoveRange(retained, samples.Count - retained);
+            previous.RemoveRange(unchanged, previous.Count - unchanged);
+            offsets.RemoveRange(unchanged, offsets.Count - unchanged);
+            for (int i = unchanged; i < path.Count; i++)
             {
-                Vector2 start = path[i - 1];
-                Vector2 end = path[i];
-                int steps = followSurfaces ? Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(start, end) / 0.25f), 1, 128) : 1;
-                for (int j = 1; j <= steps; j++)
-                    samples.Add(project(Vector2.Lerp(start, end, (float)j / steps)));
+                if (i == 0) samples.Add(project(path[i]));
+                else AppendSamples(path[i - 1], path[i], followSurfaces, project, samples);
+                previous.Add(path[i]);
+                offsets.Add(samples.Count);
             }
+        }
+
+        private static void AppendSamples(Vector2 start, Vector2 end, bool followSurfaces, System.Func<Vector2, Vector3> project,
+            List<Vector3> samples)
+        {
+            int steps = followSurfaces ? Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(start, end) / 0.25f), 1, 128) : 1;
+            for (int j = 1; j <= steps; j++)
+                samples.Add(project(Vector2.Lerp(start, end, (float)j / steps)));
         }
 
         internal static bool TryAddPencilPoint(List<Vector2> points, Vector2 point, float minLength)
