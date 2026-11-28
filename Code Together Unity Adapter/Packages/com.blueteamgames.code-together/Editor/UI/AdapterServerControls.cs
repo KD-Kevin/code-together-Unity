@@ -98,7 +98,7 @@ namespace BlueTeamGames.CodeTogether
             {
                 _page = page;
                 _client = client;
-                if (client == null) return;
+                if (client == null || client.IsScreenshotPreview) return;
 
                 _catalog = new ManagedServerCatalog(LocalCoordinatorProtocol.FindProfileDirectory());
                 var preferences = SharedConnectionPreferences.Current;
@@ -109,28 +109,31 @@ namespace BlueTeamGames.CodeTogether
                     EditorPrefs.DeleteKey(LegacyRuntimeKey);
             }
 
-            internal bool NeedsRuntime => _client != null && _runtime == null;
+            internal bool NeedsRuntime => _client != null && (_client.IsScreenshotPreview ? AdapterScreenshotPreview.RuntimeMissing : _runtime == null);
             internal bool SupportsHosting => _client != null;
             internal List<ManagedServerRecord> ManagedServers { get; private set; } = new List<ManagedServerRecord>();
 
             internal bool IsHosting(CoordinatorServer session)
             {
+                if (_client?.IsScreenshotPreview == true) return session != null && _client.Moderation?.role == "owner";
                 string discovery = LocalCoordinatorProtocol.FindDiscoveryDirectory();
                 return ManagedServers.Exists(host => ManagedServerCatalog.IsHostingSession(host, session, discovery));
             }
 
             internal bool CanEditSession(CoordinatorServer session)
             {
+                if (_client?.IsScreenshotPreview == true) return IsHosting(session);
                 string discovery = LocalCoordinatorProtocol.FindDiscoveryDirectory();
                 return ManagedServers.Exists(host => host.SettingsPipe?.IsValid == true &&
                     ManagedServerCatalog.IsHostingSession(host, session, discovery));
             }
 
             internal System.Threading.Tasks.Task<string> UpdateSession(CoordinatorServer session, string name, int maxUsers, string password) =>
-                _catalog.UpdateSettings(session, name, maxUsers, password);
+                _client.IsScreenshotPreview ? System.Threading.Tasks.Task.FromResult<string>(null) : _catalog.UpdateSettings(session, name, maxUsers, password);
 
             internal void Rehost(HostedConnection entry)
             {
+                if (_client?.IsScreenshotPreview == true) return;
                 if (!SupportsHosting || OpenDownloadIfMissing()) return;
                 string blocked = GetHostingBlock(_client.State?.phase, _client.Busy, _catalog.Read().Exists(server => !server.Standalone && server.Running));
                 if (blocked != null)
@@ -162,7 +165,7 @@ namespace BlueTeamGames.CodeTogether
             internal bool OpenDownloadIfMissing()
             {
                 if (!NeedsRuntime) return false;
-                OpenDownload();
+                if (!_client.IsScreenshotPreview) OpenDownload();
                 return true;
             }
 
@@ -194,7 +197,7 @@ namespace BlueTeamGames.CodeTogether
                 _setupActions.AddToClassList("ct-runtime-actions");
                 _setup.Add(_setupActions);
                 AddButton(_setupActions, "Locate Shared Perspective", SelectRuntime);
-                AddButton(_setupActions, "Download", OpenDownload).tooltip = "Open Shared Perspective on GitHub.";
+                AddButton(_setupActions, "Download", () => { if (!_client.IsScreenshotPreview) OpenDownload(); }).tooltip = "Open Shared Perspective on GitHub.";
                 _startCoordinator = AddButton(_setup, "Start Coordinator", StartCoordinator);
                 SetRuntime(_runtime);
             }
@@ -204,6 +207,13 @@ namespace BlueTeamGames.CodeTogether
                 if (_client == null) return;
                 bool idle = state?.phase == "idle";
                 _host.style.display = state == null || idle ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_client.IsScreenshotPreview)
+                {
+                    _runtimeWarning.style.display = _setupActions.style.display = NeedsRuntime ? DisplayStyle.Flex : DisplayStyle.None;
+                    _runtimeNote.style.display = NeedsRuntime ? DisplayStyle.None : DisplayStyle.Flex;
+                    _startCoordinator.style.display = DisplayStyle.None;
+                    return;
+                }
                 bool coordinatorStarting = _coordinatorProcess != null && !_coordinatorProcess.HasExited;
                 _startCoordinator.style.display = !NeedsRuntime && state == null ? DisplayStyle.Flex : DisplayStyle.None;
                 _startCoordinator.SetEnabled(!coordinatorStarting);
@@ -229,6 +239,7 @@ namespace BlueTeamGames.CodeTogether
 
             private void SelectRuntime()
             {
+                if (_client.IsScreenshotPreview) return;
                 string folder = EditorUtility.OpenFolderPanel("Locate Shared Perspective", _runtime?.ServerDirectory ?? "", "");
                 if (string.IsNullOrEmpty(folder)) return;
                 LocalServerRuntime runtime = LocalServerRuntime.Locate(folder);
@@ -309,6 +320,7 @@ namespace BlueTeamGames.CodeTogether
                 _cancelRehost.style.display = DisplayStyle.None;
                 return AddButton(card, "Host Session", () =>
                 {
+                    if (_client.IsScreenshotPreview) return;
                     if (OpenDownloadIfMissing() || _client.State?.phase != "idle" || _client.Busy) return;
                     if (_rehostPasswordNotice.style.display.value == DisplayStyle.Flex && string.IsNullOrEmpty(password.value))
                     {

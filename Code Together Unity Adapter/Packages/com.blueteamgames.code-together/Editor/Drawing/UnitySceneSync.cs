@@ -43,14 +43,18 @@ namespace BlueTeamGames.CodeTogether
         internal static int LocationRevision { get; private set; }
         internal static string Status { get; private set; }
         internal static float Progress { get; private set; }
-        internal static bool Busy => _upload != null || _download != null || _waiting || _pull || _receipt != null;
-        internal static bool HasScene => !string.IsNullOrEmpty(_scene) && _announced == _scene;
+        private static bool Preview => AdapterScreenshotPreview.Client != null;
+        internal static bool Busy => Preview ? HasScene && AdapterScreenshotPreview.SyncState == AdapterScreenshotPreview.Sync.InProgress :
+            _upload != null || _download != null || _waiting || _pull || _receipt != null;
+        internal static bool HasScene => Preview ? AdapterScreenshotPreview.Client.SupportsSceneSync && SceneGuideOverlay.GetSceneId().Length != 0 :
+            !string.IsNullOrEmpty(_scene) && _announced == _scene;
         internal static SceneSyncMode Mode => _mode;
         internal static float Seconds => _seconds;
-        internal static bool IsAuthority => _authority.HasValue && _authority == DrawingSettingsWindow.ExistingCoordinator?.LocalClientId;
-        internal static bool CanAssign => _role == "host" || _role == "admin";
-        internal static bool IsHost => _role == "host";
-        internal static bool PendingReview => _pending.Bytes != null;
+        internal static bool IsAuthority => Preview ? AdapterScreenshotPreview.AuthorityUserId == 1 :
+            _authority.HasValue && _authority == DrawingSettingsWindow.ExistingCoordinator?.LocalClientId;
+        internal static bool CanAssign => IsHost || (Preview ? AdapterScreenshotPreview.Client.Moderation?.role == "admin" : _role == "admin");
+        internal static bool IsHost => Preview ? AdapterScreenshotPreview.Client.Moderation?.role == "owner" : _role == "host";
+        internal static bool PendingReview => Preview ? HasScene && AdapterScreenshotPreview.SyncState == AdapterScreenshotPreview.Sync.Review : _pending.Bytes != null;
         internal static bool Review { get; private set; }
 
         static UnitySceneSync()
@@ -92,7 +96,7 @@ namespace BlueTeamGames.CodeTogether
         }
 
         internal static bool IsAuthorityFor(CoordinatorParticipant person) =>
-            _authority.HasValue && ClientFor(person) == _authority;
+            Preview ? HasScene && person.userId == AdapterScreenshotPreview.AuthorityUserId : _authority.HasValue && ClientFor(person) == _authority;
 
         internal static uint? ClientFor(CoordinatorParticipant person)
         {
@@ -100,7 +104,7 @@ namespace BlueTeamGames.CodeTogether
             {
                 CoordinatorParticipantApp app = person.clients[i];
                 if (app?.ownerApp != "unity") continue;
-                if (person.userId == DrawingSettingsWindow.ExistingCoordinator?.LocalUserId || Locations.ContainsKey(app.clientId)) return app.clientId;
+                if (Preview || person.userId == DrawingSettingsWindow.ExistingCoordinator?.LocalUserId || Locations.ContainsKey(app.clientId)) return app.clientId;
             }
             return null;
         }
@@ -109,6 +113,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static void ManageAuthority(uint clientId, bool admin)
         {
+            if (Preview) return;
             LocalCoordinatorClient client = DrawingSettingsWindow.ExistingCoordinator;
             if (client == null || (admin ? !IsHost : !CanAssign)) return;
             if (!Send(client, new CoordinatorSessionPayload { state = admin ? "admin" : "assign", clientId = clientId, mode = admin && IsAdmin(clientId) ? "revoke" : "grant" }))
@@ -117,6 +122,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static void PushChanges()
         {
+            if (Preview) return;
             if (Busy || !HasScene || DrawingSettingsWindow.ExistingCoordinator?.SupportsSceneSync != true ||
                 SceneGuideOverlay.GetSceneId() != _scene) return;
             if (IsAuthority) { StartUpload(true); return; }
@@ -128,6 +134,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static void ReviewPending(bool apply)
         {
+            if (Preview) return;
             if (!PendingReview || Busy) return;
             var pending = _pending;
             _pending = default;
@@ -145,6 +152,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static string SceneFor(CoordinatorParticipant person)
         {
+            if (Preview) return AdapterScreenshotPreview.SceneFor(person);
             for (int i = 0; person.clients != null && i < person.clients.Length; i++)
             {
                 CoordinatorParticipantApp app = person.clients[i];
@@ -158,6 +166,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static void SyncNow()
         {
+            if (Preview) return;
             LocalCoordinatorClient client = DrawingSettingsWindow.ExistingCoordinator;
             if (Busy || !HasScene || client?.SupportsSceneSync != true || SceneGuideOverlay.GetSceneId() != _scene) return;
             _notice = null;
@@ -207,6 +216,7 @@ namespace BlueTeamGames.CodeTogether
 
         private static void Update()
         {
+            if (Preview) return;
             double now = EditorApplication.timeSinceStartup;
             if (now < _nextTick) return;
             _nextTick = now + 0.035;
@@ -592,11 +602,13 @@ namespace BlueTeamGames.CodeTogether
 
         private static void DrawProgress(SceneView view)
         {
-            if (!ShowProgress) return;
+            if (Preview ? !Busy : !ShowProgress) return;
             if (UnityEngine.Event.current.type != EventType.Repaint) return;
             Handles.BeginGUI();
             float width = Mathf.Min(340, view.position.width - 32);
-            if (width > 40) EditorGUI.ProgressBar(new Rect((view.position.width - width) * 0.5f, 31, width, 21), Progress, Status);
+            if (width > 40)
+                EditorGUI.ProgressBar(new Rect((view.position.width - width) * 0.5f, 31, width, 21),
+                    Preview ? AdapterScreenshotPreview.Progress : Progress, Preview ? "Receiving scene update" : Status);
             Handles.EndGUI();
         }
 

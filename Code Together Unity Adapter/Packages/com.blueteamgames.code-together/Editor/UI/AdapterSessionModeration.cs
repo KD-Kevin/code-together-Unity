@@ -91,7 +91,7 @@ namespace BlueTeamGames.CodeTogether
                     CoordinatorModerationMember member = state.members[i];
                     if (member.isLocal) localMemberId = member.memberId;
                     string role = member.role == "owner" ? "Owner / Host" : member.role == "admin" ? "Admin" : "Member";
-                    VisualElement actions = AddModerationRow(members, $"{member.name} · {role}{(member.isLocal ? " (You)" : "")}", member.memberId, stackActions: true);
+                    VisualElement actions = AddModerationRow(members, $"{member.name} · {role}{(member.isLocal ? " (You)" : "")}", member.memberId);
                     if (state.mode == "standalone" && member.role != "owner" && (owner || !state.hasOwner))
                         AddModerationButton(actions, "Make Owner", () =>
                         {
@@ -118,26 +118,18 @@ namespace BlueTeamGames.CodeTogether
             permissions.schedule.Execute(Refresh).Every(250);
         }
 
-        private static VisualElement AddModerationRow(VisualElement parent, string text, string memberId, bool stackActions = false)
+        private static VisualElement AddModerationRow(VisualElement parent, string text, string memberId)
         {
             var row = new VisualElement();
             row.AddToClassList("ct-saved-connection");
-            var name = new Label(text) { enableRichText = false, tooltip = stackActions ? memberId : $"{text}\n{memberId}" };
+            var name = new Label(text) { enableRichText = false, tooltip = $"{text}\n{memberId}" };
             name.AddToClassList("ct-saved-connection-name");
             row.Add(name);
             var actions = new VisualElement();
             actions.AddToClassList("ct-saved-connection-actions");
-            if (stackActions)
-            {
-                row.AddToClassList("ct-scene-activity-row");
-                actions.AddToClassList("ct-scene-activity-actions");
-            }
-            else
-            {
-                var spacer = new VisualElement();
-                spacer.AddToClassList("ct-saved-connection-spacer");
-                row.Add(spacer);
-            }
+            var spacer = new VisualElement();
+            spacer.AddToClassList("ct-saved-connection-spacer");
+            row.Add(spacer);
             row.Add(actions);
             parent.Add(row);
             return actions;

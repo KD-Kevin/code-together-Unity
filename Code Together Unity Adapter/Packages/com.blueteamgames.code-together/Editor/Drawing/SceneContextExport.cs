@@ -29,6 +29,7 @@ namespace BlueTeamGames.CodeTogether
 
         private static void Publish()
         {
+            if (AdapterScreenshotPreview.Client != null) return;
             double now = EditorApplication.timeSinceStartup;
             if (now < _nextPublish) return;
             _nextPublish = now + 0.25;

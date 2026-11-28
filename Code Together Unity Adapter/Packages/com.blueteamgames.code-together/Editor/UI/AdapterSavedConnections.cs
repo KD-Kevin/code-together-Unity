@@ -100,6 +100,22 @@ namespace BlueTeamGames.CodeTogether
                 RefreshStatuses(probe);
             }
 
+            internal void ShowScreenshotExamples(bool canSelect)
+            {
+                if (_lastRecent == null)
+                {
+                    var online = new SavedConnection { name = "Code Together Demo", url = "ws://demo.example:8080/" };
+                    var offline = new SavedConnection { name = "Studio Review", url = "ws://review.example:8080/" };
+                    _lastFavorites = new List<SavedConnection> { online };
+                    _lastRecent = new List<SavedConnection> { online, offline };
+                    Rebuild();
+                    _statuses[online.url].Info = new SavedConnectionProbe.ServerInfo { userCount = 4 };
+                    _statuses[online.url].Checked = _statuses[offline.url].Checked = true;
+                    RefreshStatuses(false);
+                }
+                for (int i = 0; i < _selectButtons.Count; i++) _selectButtons[i].SetEnabled(canSelect);
+            }
+
             private bool AddHost(string sessionId, HostedConnection host, Dictionary<string, HostedConnection> owned)
             {
                 if (host == null) return false;
@@ -223,6 +239,7 @@ namespace BlueTeamGames.CodeTogether
 
             private void Change(Action change)
             {
+                if (AdapterScreenshotPreview.Client != null) return;
                 try
                 {
                     change();

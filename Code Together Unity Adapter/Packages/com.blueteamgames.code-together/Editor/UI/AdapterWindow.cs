@@ -21,8 +21,8 @@ namespace BlueTeamGames.CodeTogether
         private System.Action _commitDisplayName;
         private System.Action _refreshChatFooter;
         private static LocalCoordinatorClient _coordinator;
-        internal static LocalCoordinatorClient ExistingCoordinator => _coordinator;
-        internal static CoordinatorState ExistingCoordinatorState => _coordinator?.State;
+        internal static LocalCoordinatorClient ExistingCoordinator => AdapterScreenshotPreview.Client ?? _coordinator;
+        internal static CoordinatorState ExistingCoordinatorState => ExistingCoordinator?.State;
 
         public void CreateGUI()
         {
@@ -106,7 +106,9 @@ namespace BlueTeamGames.CodeTogether
         private void BuildUser(VisualElement page)
         {
             VisualElement card = AddCard(page, "Profile");
-            string appliedName = LocalDisplayName.Load();
+            bool screenshot = AdapterScreenshotPreview.Client != null;
+            string ReadName() => screenshot ? "Alex" : LocalDisplayName.Load();
+            string appliedName = ReadName();
             string observedName = appliedName;
             string pendingName = null;
             string sessionWithPublishedName = null;
@@ -145,7 +147,8 @@ namespace BlueTeamGames.CodeTogether
             {
                 name = "profile-display-name",
                 tooltip = "Press Enter or leave the field to save and update your session name.",
-                value = appliedName
+                value = appliedName,
+                isReadOnly = screenshot
             };
             card.Add(displayName);
 
@@ -201,11 +204,11 @@ namespace BlueTeamGames.CodeTogether
             _refreshUserProfile = () =>
             {
                 refreshColor();
-                RefreshProfile(LocalDisplayName.Load());
+                RefreshProfile(ReadName());
             };
-            rootVisualElement.schedule.Execute(() =>
+            page.schedule.Execute(() =>
             {
-                string latestName = LocalDisplayName.Load();
+                string latestName = ReadName();
                 if (latestName != observedName)
                 {
                     observedName = latestName;
@@ -328,6 +331,7 @@ namespace BlueTeamGames.CodeTogether
 
         internal static LocalCoordinatorClient GetCoordinator()
         {
+            if (AdapterScreenshotPreview.Client != null) return AdapterScreenshotPreview.Client;
             if (Application.platform != RuntimePlatform.WindowsEditor)
                 return null;
             if (_coordinator == null)
@@ -480,8 +484,16 @@ namespace BlueTeamGames.CodeTogether
             }
 
             RefreshSession();
-            void RefreshSavedConnections() => savedConnections.Refresh(coordinator != null && !coordinator.Busy &&
-                (coordinator.State?.phase == "idle" || coordinator.State == null && localServers.NeedsRuntime), !localServers.NeedsRuntime && coordinator != null);
+            void RefreshSavedConnections()
+            {
+                if (coordinator?.IsScreenshotPreview == true)
+                {
+                    savedConnections.ShowScreenshotExamples(coordinator.State?.phase == "idle");
+                    return;
+                }
+                savedConnections.Refresh(coordinator != null && !coordinator.Busy &&
+                    (coordinator.State?.phase == "idle" || coordinator.State == null && localServers.NeedsRuntime), !localServers.NeedsRuntime && coordinator != null);
+            }
             savedConnections.Refresh(false, false);
             page.schedule.Execute(() =>
             {
@@ -678,7 +690,9 @@ namespace BlueTeamGames.CodeTogether
                 reviewActions.style.display = UnitySceneSync.PendingReview ? DisplayStyle.Flex : DisplayStyle.None;
                 reviewActions.SetEnabled(!busy);
                 status.text = !joined ? "Join in Unity to sync a scene." : !supported ? "Scene sync requires an updated Code Together host." :
-                    !UnitySceneSync.HasScene ? "Open a saved scene to sync." : UnitySceneSync.Status;
+                    !UnitySceneSync.HasScene ? "Open a saved scene to sync." : coordinator.IsScreenshotPreview ?
+                        busy ? "Receiving scene update" : UnitySceneSync.PendingReview ? "Scene update ready for review." : "Scene is current." :
+                        UnitySceneSync.Status;
                 status.style.display = string.IsNullOrEmpty(status.text) ? DisplayStyle.None : DisplayStyle.Flex;
                 CoordinatorParticipant[] participants = joined ? coordinator.Participants : null;
                 if (displayed == participants && revision == UnitySceneSync.LocationRevision) return;
@@ -841,7 +855,12 @@ namespace BlueTeamGames.CodeTogether
                 access.text = latest == null ? "Checking access settings…" : latest.passwordRequired == true ? "Password required" : "Open to join";
                 access.style.display = DisplayStyle.Flex;
                 double now = EditorApplication.timeSinceStartup;
-                if (!probing && !saving && now >= nextProbe && !string.IsNullOrEmpty(session.url))
+                if (coordinator?.IsScreenshotPreview == true)
+                {
+                    save.SetEnabled(editable);
+                    access.text = "Open to join";
+                }
+                else if (!probing && !saving && now >= nextProbe && !string.IsNullOrEmpty(session.url))
                 {
                     nextProbe = now + 2;
                     _ = Probe(session);
@@ -1021,6 +1040,12 @@ namespace BlueTeamGames.CodeTogether
             {
                 if (coordinator == null || !SessionChatLine.IsValid(compose.value)) return;
                 string input = compose.value.Trim();
+                if (coordinator.IsScreenshotPreview)
+                {
+                    if (coordinator.LocalUserId.HasValue) coordinator.AddLocalChat(input);
+                    compose.SetValueWithoutNotify(string.Empty);
+                    return;
+                }
                 if (input.StartsWith("/", System.StringComparison.Ordinal))
                 {
                     SessionChatCommands.Execute(coordinator, input, url => MakeJoinOptions(url, null));

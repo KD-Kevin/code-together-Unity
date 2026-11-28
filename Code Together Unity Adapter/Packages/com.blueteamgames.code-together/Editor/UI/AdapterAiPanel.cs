@@ -82,6 +82,13 @@ namespace BlueTeamGames.CodeTogether
 
         private static void BuildAI(VisualElement page)
         {
+            bool screenshot = AdapterScreenshotPreview.Client != null;
+            var screenshotAgent = screenshot ? new LocalAiChat.Agent("Codex", "Cody", null, () => AiRequestAvailable) : null;
+            var screenshotWorkspace = screenshot ? new AgentWorkspaceInfo
+            {
+                id = "screenshot", name = "Demo Workspace", agents = Array.Empty<WorkspaceAgent>(), canConfigureProviders = true,
+                applications = new[] { new WorkspaceApplication { id = "unity", label = "Unity", active = true } }
+            } : null;
             SharedConnectionPreferences preferences = LocalAiChat.Preferences;
             VisualElement context = AddCard(page, "AI Request");
             LocalCoordinatorClient coordinator = GetCoordinator();
@@ -406,26 +413,28 @@ namespace BlueTeamGames.CodeTogether
             var openAgentSettings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void RefreshAgents()
             {
-                string raw = preferences.ReadJson(AiProfilesKey);
-                string selected = preferences.Read(LocalAiChat.SelectionPreferenceKey);
-                LocalAiChat.Agent[] connected = LocalAiChat.Snapshot();
-                LocalAiChat.Agent active = LocalAiChat.Find("AI", selected);
+                AdapterScreenshotPreview.Agent screenshotState = AdapterScreenshotPreview.AgentState;
+                bool exampleAgent = screenshot && screenshotState != AdapterScreenshotPreview.Agent.Setup;
+                string raw = screenshot ? null : preferences.ReadJson(AiProfilesKey);
+                string selected = screenshot ? (exampleAgent ? screenshotAgent.Nickname : null) : preferences.Read(LocalAiChat.SelectionPreferenceKey);
+                LocalAiChat.Agent[] connected = screenshot ? Array.Empty<LocalAiChat.Agent>() : LocalAiChat.Snapshot();
+                LocalAiChat.Agent active = screenshot ? (exampleAgent ? screenshotAgent : null) : LocalAiChat.Find("AI", selected);
                 bool requestReady = active?.IsReady == true;
                 bool showChat = coordinator?.State?.phase == "active" && preferences.Read(SharedConnectionPreferences.ChatAtBottom) == "true";
                 context.style.display = requestReady ? DisplayStyle.Flex : DisplayStyle.None;
                 showContextTabs(showChat, requestReady);
-                AgentWorkspaceInfo workspace = AgentWorkspaceConnector.Current;
-                string statusText = AgentWorkspaceConnector.Status;
+                AgentWorkspaceInfo workspace = screenshot ? (exampleAgent ? screenshotWorkspace : null) : AgentWorkspaceConnector.Current;
+                string statusText = screenshot ? null : AgentWorkspaceConnector.Status;
+                bool automatic = screenshot || AgentWorkspaceConnector.Automatic;
                 if (workspace != null)
                 {
                     statusText = workspace.name + " · Attached Apps\n" + string.Join(", ", Array.ConvertAll(
                         workspace.applications ?? Array.Empty<WorkspaceApplication>(), app => app.label + (app.active ? " (online)" : " (offline)")));
-                    if (AgentWorkspaceConnector.Status != null) statusText += "\n" + AgentWorkspaceConnector.Status;
-                    else if (AgentWorkspaceConnector.Automatic && !workspace.canConfigureProviders)
+                    if (!screenshot && AgentWorkspaceConnector.Status != null) statusText += "\n" + AgentWorkspaceConnector.Status;
+                    else if (automatic && !workspace.canConfigureProviders)
                         statusText += "\nRestart the local connector to enable provider key setup in Unity.";
                 }
                 attachedApps.text = statusText ?? "Choose where your AI conversations will live.";
-                bool automatic = AgentWorkspaceConnector.Automatic;
                 setup.SetEnabled(!setupBusy && !AgentWorkspaceConnector.Busy);
                 start.text = automatic ? "Sync Agents" : "Start Local Workspace";
                 start.SetEnabled(!AgentWorkspaceConnector.Busy && (workspace == null || AgentWorkspaceConnector.Automatic));
@@ -439,6 +448,7 @@ namespace BlueTeamGames.CodeTogether
                     workspace.canConfigureProviders + "/" + string.Join(",", workspace.configuredProviders ?? Array.Empty<string>()) + "/" +
                     string.Join(",", Array.ConvertAll(workspace.agents, item => item.id + ":" + item.mode + ":" + item.ready)) + "/" +
                     string.Join(",", Array.ConvertAll(connected, item => item.IsReady ? "ready" : "unavailable"));
+                if (screenshot) connection += "/" + screenshotState;
                 if (raw == displayedProfiles && selected == displayedSelection && connection == displayedConnection && SameAgents(connected, displayedAgents)) return;
                 displayedProfiles = raw;
                 displayedSelection = selected;
@@ -447,6 +457,16 @@ namespace BlueTeamGames.CodeTogether
                 list.Clear();
 
                 AiProfile[] profiles = ReadAiProfiles(raw);
+                if (exampleAgent)
+                {
+                    string mode = screenshotState == AdapterScreenshotPreview.Agent.Off ? AgentOff : AgentOnRequest;
+                    AddAgentRow("Codex", screenshotAgent.Nickname, screenshotAgent, new AiProfile
+                    {
+                        identity = "screenshot", model = "Codex", nickname = screenshotAgent.Nickname,
+                        modelId = "Default", mode = mode, dailyRequests = 20
+                    });
+                    MakeScreenshotButtonsInert(list);
+                }
                 for (int i = 0; i < profiles.Length; i++)
                 {
                     AiProfile profile = profiles[i];
@@ -715,7 +735,7 @@ namespace BlueTeamGames.CodeTogether
                 if (displayedRevision == PreferredSceneObjects.Revision) return;
                 displayedRevision = PreferredSceneObjects.Revision;
                 preferredList.Clear();
-                IReadOnlyList<PreferredObjectInfo> entries = PreferredSceneObjects.Entries;
+                IReadOnlyList<PreferredObjectInfo> entries = screenshot ? Array.Empty<PreferredObjectInfo>() : PreferredSceneObjects.Entries;
                 if (entries.Count == 0) AddNote(preferredList, "No preferred objects added.");
                 for (int i = 0; i < entries.Count; i++)
                 {
@@ -749,6 +769,17 @@ namespace BlueTeamGames.CodeTogether
                 if (page.style.display.value != DisplayStyle.None) RefreshObjects();
             }).Every(500);
             BuildAiSetupGuide(page);
+            if (screenshot)
+            {
+                MakeScreenshotButtonsInert(workspaceCard);
+                MakeScreenshotButtonsInert(card);
+                MakeScreenshotButtonsInert(objects);
+            }
+        }
+
+        private static void MakeScreenshotButtonsInert(VisualElement panel)
+        {
+            panel.Query<Button>().ForEach(button => button.clickable = new Clickable(() => { }));
         }
 
         internal static bool ValidAgentEndpoint(string value) =>

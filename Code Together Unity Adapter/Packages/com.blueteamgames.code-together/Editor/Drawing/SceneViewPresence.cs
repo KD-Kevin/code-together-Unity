@@ -126,14 +126,14 @@ namespace BlueTeamGames.CodeTogether
             if (session == null) return;
 
             SceneView view = SceneView.lastActiveSceneView;
-            Camera camera = _enabled && view != null ? view.camera : null;
+            Camera camera = (_enabled || connection.IsScreenshotPreview) && view != null ? view.camera : null;
             string scene = camera != null ? SceneGuideOverlay.GetSceneId() : string.Empty;
             if (_scene != scene)
             {
                 Clear();
                 _scene = scene;
             }
-            Publish(connection, camera, scene, now);
+            if (!connection.IsScreenshotPreview) Publish(connection, camera, scene, now);
             connection.TakeSceneViews(Incoming);
             if (scene.Length == 0) return;
             bool changed = false;

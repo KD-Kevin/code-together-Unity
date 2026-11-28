@@ -42,6 +42,8 @@ The top bar presents the local session state and the roster at a glance. The str
 
 *Offline state from an earlier build, before the Session tab was added.*
 
+![Four preview participants with expanded presence and the joined session roster](docs/images/design/joined-roster.png)
+
 | State | What the user sees |
 | --- | --- |
 | Offline | **No session connected**. The strip reserves its status location and hides the empty roster. |
@@ -57,6 +59,8 @@ Presence is derived from activity across the developer’s applications. The des
 
 **Profile** contains the display name and favorite-color palette. The display name is trimmed and must be 1–64 characters. Invalid input has inline feedback. A successful change updates the local profile and is published to the live roster when Unity is joined. The favorite color is a durable preference used by supported adapters on this computer.
 
+![User tab in a joined session, with compact presence and separate favorite and session colors](docs/images/design/compact-roster.png)
+
 | State | Color and editing behavior |
 | --- | --- |
 | Offline | The favorite palette is available. Local guide and ping presentation can use the favorite color. |
@@ -71,6 +75,10 @@ The local participant row in **Session → Participants** offers another entry p
 The Connection tab answers two questions. **Local Session** shows whether Unity is attached to the current local session. The surrounding cards handle what endpoint to use and what processes are available.
 
 ![Unity Connection tab highlighting Local Session, Local Servers, and saved connections](docs/images/design/connection.png)
+
+![Offline Connection tab with join-by-address and host controls](docs/images/design/offline.png)
+
+![Connection tab while Unity reconnects to a known session](docs/images/design/reconnecting.png)
 
 | Card | Controls and UI states |
 | --- | --- |
@@ -91,6 +99,8 @@ Standalone Shared Perspective servers have their own launch configuration and do
 ## Session tab
 
 The Session tab brings together participant state, host settings, Unity scene synchronization, and moderation. Its section order is **Participants → Session Settings → Scene → Permissions → Allow List → Deny List → Active Bans**, with sections gated by session state or role.
+
+![Unity Session tab before joining, showing the available session, Join in Unity, and editable local-host settings](docs/images/design/available-session.png)
 
 ### Participants and session settings
 
@@ -120,6 +130,10 @@ On a supported Unity-managed host, the first eligible participant in the scene n
 ### Permissions and access lists
 
 **Permissions** shows the relevant moderation controls for each member, such as **Make Admin**, **Demote**, **Make Owner** for eligible standalone sessions, and **Ban**. A hosted session derives its owner from the host profile. A standalone session can use configured admins to assign an owner or bootstrap the first eligible human when no owner/admin is configured. Permission mutations go through Shared Perspective and use verified member identity.
+
+![Session permissions showing an owner and the actions available for another member](docs/images/design/session-permissions.png)
+
+*This capture predates the inline layout. Current permission buttons sit to the right of each member’s name and role.*
 
 ![Unity Allow List, Deny List, and Active Bans in three independent sections](docs/images/design/access-lists.png)
 
@@ -151,6 +165,10 @@ Examples of supported commands include `/users`, `/ping` for a server round-trip
 ## AI tab
 
 The tab separates request composition from workspace and agent management. The request surface appears at the top when a ready agent is available. Setup controls remain usable when the connector or agent is unavailable. Multiplayer membership is independent of AI workspace readiness.
+
+![AI tab before a workspace or agent has been configured](docs/images/design/ai-setup.png)
+
+![AI tab showing a ready request composer, an attached workspace, and a primary agent](docs/images/design/ai-ready.png)
 
 ### Workspace and agent states
 
@@ -247,6 +265,14 @@ Aim at the scene target and use the configured Context Ping gesture. A collider 
 
 Live Scene Presence uses transient remote camera poses. A robot shows where a teammate is looking in the same scene and interpolates pose changes when enabled. It is distinct from the top-bar animation, which summarizes working activity across apps. Scene sync progress appears in the top-middle area when active. The optional Scene view composer can be minimized, combines Chat and Request when both are available, and can show an AI reply briefly after it arrives.
 
+![Three differently positioned and colored live presence robots in the same Unity scene, with scene sync progress visible](docs/images/design/live-scene-presence.png)
+
+*Screenshot Preview stages three teammates hovering at different heights and looking down toward the same area while a scene transfer is in progress.*
+
+![Three staggered robots hovering above a blue guide drawn on the scene](docs/images/design/user-placement.png)
+
+*Manually arranged robot poses show how several teammate viewpoints can frame a marked area.*
+
 ![Unity Scene view composer highlighting Minimize, Chat and Request tabs, and the input area](docs/images/design/scene-composer.png)
 
 ## Shared settings and state sync
@@ -279,6 +305,10 @@ The main benefit of this split is predictable ownership. A user can change a fav
 Portable scalar settings are saved by stable preference key and reread on a short cache interval. Unity can migrate a legacy EditorPrefs value into a shared key where it has a compatible meaning. Fixed height and Unity layer masks illustrate settings that remain editor-specific. Scene state, live roster state, and AI conversation state each have their own update path and authority.
 
 ## Intended workflows
+
+### Stage documentation screenshots
+
+Open **Tools → Blue Team Games → Code Together → Screenshot Preview**, then select **Start Preview**. Set the connection state, local role, participant count, and individual activities in the preview window. In a saved scene, choose how many teammates appear together and use **Place Robots in View** to position them around the Scene view pivot. The Scene Sync selector can show an unsupported host, ready controls, a transfer at a chosen percentage, or a pending review. The AI selector can show setup, an off agent, or a ready agent with an example reply. Close the preview or select **Stop Preview** to return to the live adapter.
 
 ### First session and a second app
 

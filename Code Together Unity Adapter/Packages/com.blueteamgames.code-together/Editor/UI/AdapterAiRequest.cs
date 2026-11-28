@@ -47,7 +47,8 @@ namespace BlueTeamGames.CodeTogether
             UnitySessionPresence.TrackComposer(field);
         }
 
-        internal static bool AiRequestAvailable => LocalAiChat.Find("AI")?.IsReady == true;
+        internal static bool AiRequestAvailable => AdapterScreenshotPreview.Client != null ?
+            AdapterScreenshotPreview.AgentState == AdapterScreenshotPreview.Agent.Ready : LocalAiChat.Find("AI")?.IsReady == true;
 
         internal static VisualElement CreateAiRequestPanel()
         {
@@ -67,9 +68,17 @@ namespace BlueTeamGames.CodeTogether
             var send = new Button { name = "ai-send", text = "Send" };
             send.clicked += () =>
             {
-                var agent = LocalAiChat.Find("AI");
                 string prompt = request.value?.Trim();
-                if (agent?.IsReady != true || !SessionChatLine.IsValid(prompt)) return;
+                if (!AiRequestAvailable || !SessionChatLine.IsValid(prompt)) return;
+                if (AdapterScreenshotPreview.Client != null)
+                {
+                    output.text = "Cody\nThe entrance and marked sightline are visible in this example.";
+                    replyView.style.display = DisplayStyle.Flex;
+                    request.value = "";
+                    return;
+                }
+                var agent = LocalAiChat.Find("AI");
+                if (agent?.IsReady != true) return;
                 void ShowReply(string reply) => output.text = agent.Nickname + "\n" + reply;
                 replyView.style.display = DisplayStyle.Flex;
                 output.text = "Request sent.";

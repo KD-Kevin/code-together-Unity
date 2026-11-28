@@ -12,7 +12,7 @@ namespace BlueTeamGames.CodeTogether
     {
         private const string LocalOwner = "local";
         private static readonly SceneGuideStore OfflineStore = new SceneGuideStore();
-        private static SceneGuideStore Store => UnityGuideSync.ActiveStore ?? OfflineStore;
+        private static SceneGuideStore Store => AdapterScreenshotPreview.Guides ?? UnityGuideSync.ActiveStore ?? OfflineStore;
         private static SceneGuideStore _contextStore;
         private static int _contextStoreRevision, _contextRevision;
         private static readonly List<Vector2> Points = new List<Vector2>();

@@ -13,7 +13,7 @@ namespace BlueTeamGames.CodeTogether
         internal readonly Vector3 Position;
         internal readonly Quaternion Rotation;
 
-        private SceneViewPose(uint clientId, uint userId, string scene, bool removed, Vector3 position, Quaternion rotation)
+        internal SceneViewPose(uint clientId, uint userId, string scene, bool removed, Vector3 position, Quaternion rotation)
         {
             ClientId = clientId;
             UserId = userId;

@@ -350,13 +350,20 @@ namespace BlueTeamGames.CodeTogether
             ShowPing(new ScenePingMessage(userId, _scene, world), now);
         }
 
+        internal static void ShowScreenshotPing(Vector3 position, uint userId)
+        {
+            if (AdapterScreenshotPreview.Client == null) return;
+            string scene = SceneGuideOverlay.GetSceneId();
+            if (scene.Length > 0) ShowPing(new ScenePingMessage(userId, scene, position), EditorApplication.timeSinceStartup);
+        }
+
         private static void ShowPing(ScenePingMessage ping, double now)
         {
             LastPing = ping;
             if (Markers.Count == 32) Markers.RemoveAt(0);
             Markers.Add(new Marker(ping, now));
             SceneViewInvalidation.Request();
-            AdapterAudio.Play(AdapterSound.Ping);
+            if (AdapterScreenshotPreview.Client == null) AdapterAudio.Play(AdapterSound.Ping);
         }
 
         private static void DrawMarker(SceneView view, Marker marker, double now)

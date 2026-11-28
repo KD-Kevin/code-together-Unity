@@ -33,6 +33,12 @@ namespace BlueTeamGames.CodeTogether
             return true;
         }
 
+        internal static void RefreshPreview()
+        {
+            RemovePanels();
+            _nextRefresh = 0;
+        }
+
         private static void Refresh()
         {
             double now = EditorApplication.timeSinceStartup;
@@ -57,11 +63,13 @@ namespace BlueTeamGames.CodeTogether
                 _hasDecorations = false;
                 return;
             }
-            LocalCoordinatorClient coordinator = Enabled ? DrawingSettingsWindow.GetCoordinator() : null;
+            bool screenshot = AdapterScreenshotPreview.Client != null;
+            bool showOverlay = screenshot ? AdapterScreenshotPreview.ShowOverlay : Enabled;
+            LocalCoordinatorClient coordinator = showOverlay ? DrawingSettingsWindow.GetCoordinator() : null;
             bool showChat = coordinator?.State?.phase == "active";
-            bool showRequests = _requestsEnabled && DrawingSettingsWindow.AiRequestAvailable;
+            bool showRequests = (screenshot ? showOverlay : _requestsEnabled) && DrawingSettingsWindow.AiRequestAvailable;
             int surfaces = (showChat ? 1 : 0) | (showRequests ? 2 : 0);
-            bool showReply = now < _replyUntil;
+            bool showReply = !screenshot && now < _replyUntil;
             if (!_hasDecorations && surfaces == 0 && !showReply) return;
             _hasDecorations = surfaces != 0 || showReply;
             for (int i = 0; i < views.Count; i++)

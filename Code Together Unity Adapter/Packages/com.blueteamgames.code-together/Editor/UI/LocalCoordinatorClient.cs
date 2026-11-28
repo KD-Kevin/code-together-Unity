@@ -51,6 +51,7 @@ namespace BlueTeamGames.CodeTogether
         internal uint? LocalUserId => Volatile.Read(ref _joined)?.userId;
         internal uint? LocalClientId => Volatile.Read(ref _joined)?.clientId;
         internal bool Busy => Volatile.Read(ref _pendingId) != 0;
+        internal bool IsScreenshotPreview { get; }
 
         internal bool SupportsSceneGuides
         {
@@ -139,6 +140,36 @@ namespace BlueTeamGames.CodeTogether
         {
             _reloadHistory = reloadHistory;
             _ = Task.Run(() => Listen(directory, _lifetime.Token));
+        }
+
+        internal LocalCoordinatorClient() => IsScreenshotPreview = true;
+
+        internal void SetScreenshotState(CoordinatorState state, CoordinatorParticipant[] people, CoordinatorSessionPayload moderation,
+            SessionChatLine[] chat, bool supportsSync, string problem)
+        {
+            if (!IsScreenshotPreview) throw new InvalidOperationException("Screenshot state requires a preview client.");
+            lock (_gate)
+            {
+                _state = state;
+                _problem = problem;
+                bool joined = state.phase == "active" && state.app == "joined";
+                _joined = joined ? new CoordinatorJoinResult { userId = 1, clientId = 1, accepted = true } : null;
+                _participants = joined ? people : null;
+                _moderation = joined ? moderation : null;
+                _chatLog = joined ? chat : Array.Empty<SessionChatLine>();
+                _sceneViews.Clear();
+                _sessionData.Clear();
+                if (!joined) return;
+                _sessionData[SceneViewPose.Event] = "1";
+                _sessionData[ManagedServerCatalog.MaxPlayersKey] = "16";
+                if (supportsSync) _sessionData[UnitySceneSync.Event] = "1";
+            }
+        }
+
+        internal void AddScreenshotPose(SceneViewPose pose)
+        {
+            if (!IsScreenshotPreview) return;
+            lock (_gate) _sceneViews[pose.ClientId] = pose;
         }
 
         internal ReloadChatHistory CaptureChatHistory(string sessionId)

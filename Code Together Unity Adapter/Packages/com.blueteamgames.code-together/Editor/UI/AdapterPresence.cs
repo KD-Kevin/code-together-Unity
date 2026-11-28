@@ -73,7 +73,8 @@ namespace BlueTeamGames.CodeTogether
             minimize.clicked += () =>
             {
                 bool next = !dots;
-                if (!preferences.Write(SharedConnectionPreferences.PresenceDots, next ? "true" : "false")) return;
+                if (coordinator?.IsScreenshotPreview == true) AdapterScreenshotPreview.CompactPresence = next;
+                else if (!preferences.Write(SharedConnectionPreferences.PresenceDots, next ? "true" : "false")) return;
                 dots = next;
                 ShowMode();
             };
@@ -83,7 +84,8 @@ namespace BlueTeamGames.CodeTogether
                 if (now >= nextPreferenceRead)
                 {
                     nextPreferenceRead = now + 1;
-                    bool saved = preferences.Read(SharedConnectionPreferences.PresenceDots) == "true";
+                    bool saved = coordinator?.IsScreenshotPreview == true ? AdapterScreenshotPreview.CompactPresence :
+                        preferences.Read(SharedConnectionPreferences.PresenceDots) == "true";
                     if (dots != saved)
                     {
                         dots = saved;

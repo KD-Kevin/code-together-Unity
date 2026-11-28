@@ -247,6 +247,7 @@ namespace BlueTeamGames.CodeTogether
             }
             WindowsNotificationAudio.CollectFinished();
             LocalCoordinatorClient client = DrawingSettingsWindow.ExistingCoordinator;
+            if (client?.IsScreenshotPreview == true) return;
             CoordinatorState state = client?.State;
             if (!Session.Observe(state, ReloadSessionKeeper.IsResuming, out bool joined, out bool left)) return;
             CoordinatorParticipant[] roster = Session.Id != null ? client.Participants : null;
