@@ -594,19 +594,24 @@
 }
 
 .ct-session-footer {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.ct-session-footer-actions {
     flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
 }
 
 .ct-session-info {
     flex-grow: 1;
     min-width: 0;
-    margin-right: 6px;
+    margin-bottom: 4px;
     -unity-text-align: middle-right;
     color: #adbed5;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
 }
 
 .ct-session-footer .ct-primary,

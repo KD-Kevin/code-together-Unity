@@ -155,7 +155,7 @@ namespace BlueTeamGames.CodeTogether
                 bool joined = state.phase == "active" && state.app == "joined";
                 _joined = joined ? new CoordinatorJoinResult { userId = 1, clientId = 1, accepted = true } : null;
                 _participants = joined ? people : null;
-                _moderation = joined ? moderation : null;
+                _moderation = state.phase == "active" ? moderation : null;
                 _chatLog = joined ? chat : Array.Empty<SessionChatLine>();
                 _sceneViews.Clear();
                 _sessionData.Clear();

@@ -104,13 +104,15 @@ namespace BlueTeamGames.CodeTogether
             {
                 if (_lastRecent == null)
                 {
-                    var online = new SavedConnection { name = "Code Together Demo", url = "ws://demo.example:8080/" };
-                    var offline = new SavedConnection { name = "Studio Review", url = "ws://review.example:8080/" };
-                    _lastFavorites = new List<SavedConnection> { online };
-                    _lastRecent = new List<SavedConnection> { online, offline };
+                    var workshop = new SavedConnection { sessionId = "preview-workshop", name = "Level Workshop", url = "ws://workshop.example:8080/" };
+                    var review = new SavedConnection { sessionId = "preview-review", name = "Art Review", url = "ws://review.example:8080/" };
+                    var lighting = new SavedConnection { sessionId = "preview-lighting", name = "Lighting Lab", url = "ws://lighting.example:8080/" };
+                    _lastFavorites = new List<SavedConnection> { workshop, review };
+                    _lastRecent = new List<SavedConnection> { workshop, lighting };
                     Rebuild();
-                    _statuses[online.url].Info = new SavedConnectionProbe.ServerInfo { userCount = 4 };
-                    _statuses[online.url].Checked = _statuses[offline.url].Checked = true;
+                    _statuses[workshop.url].Info = new SavedConnectionProbe.ServerInfo { userCount = 4 };
+                    _statuses[lighting.url].Info = new SavedConnectionProbe.ServerInfo { userCount = 2, passwordRequired = true };
+                    for (int i = 0; i < _endpoints.Count; i++) _statuses[_endpoints[i]].Checked = true;
                     RefreshStatuses(false);
                 }
                 for (int i = 0; i < _selectButtons.Count; i++) _selectButtons[i].SetEnabled(canSelect);

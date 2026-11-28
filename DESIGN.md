@@ -32,15 +32,13 @@ Code Together is an editor collaboration layer. A developer can join a session f
 
 The main window is available from **Tools → Blue Team Games → Code Together → Adapter**. The tab order is **User**, **Connection**, **Session**, **Chat**, **AI**, **Misc**. The active tab uses filled selection styling. The presence strip remains above the tabs. A configurable lower composer can expose chat and AI without moving away from the current settings page.
 
-The figures are annotated Unity Editor captures. Where a figure comes from an earlier build, the current control names and states are described in the text.
+The figures are annotated Unity Editor captures. Screenshot Preview provides the example participants, saved sessions, and moderation entries.
 
 ## Top bar and presence
 
 The top bar presents the local session state and the roster at a glance. The strip contains a session status label and, while Unity is joined, participant entries. Expanded mode shows animated avatars. **Minimize** switches to compact dots, and **Expand** restores the avatars. Hovering over a participant shows their name, activity, and connected apps. This preference follows the local profile.
 
 ![Annotated Unity top bar showing offline status and tab selection](docs/images/design/top-bar.png)
-
-*Offline state from an earlier build, before the Session tab was added.*
 
 ![Four preview participants with expanded presence and the joined session roster](docs/images/design/joined-roster.png)
 
@@ -53,13 +51,15 @@ The top bar presents the local session state and the roster at a glance. The str
 | Reconnecting or script reload | Reconnect status takes the place of the active status while Unity reattaches. The reload helper is designed to preserve session continuity. |
 | Leaving | **Leaving session.** The strip returns to the available or offline presentation once the transition completes. |
 
-Presence is derived from activity across the developer’s applications. The design distinguishes Engine, IDE, Game-Style, Idle, Away, and Chatting activity. Typing into a chat or AI composer can publish Chatting while connected. When work moves between apps, the intended visible transition is directly between their active states, with a short delay to absorb transient input. Scene camera indicators are a separate presentation of Unity pose data. Compact mode skips animated avatar updates, and expanded mode skips frame drawing for entries outside the horizontal viewport.
+Presence is derived from activity across the developer’s applications. The UI distinguishes **In Engine**, **In IDE**, **Game-Style**, **Idle**, **Away**, and **Chatting** activity. Typing into a chat or AI composer can publish Chatting while connected. When work moves between apps, the intended visible transition is directly between their active states, with a short delay to absorb transient input. Scene camera indicators are a separate presentation of Unity pose data. Compact mode skips animated avatar updates, and expanded mode skips frame drawing for entries outside the horizontal viewport.
 
 ## User tab
 
 **Profile** contains the display name and favorite-color palette. The display name is trimmed and must be 1–64 characters. Invalid input has inline feedback. A successful change updates the local profile and is published to the live roster when Unity is joined. The favorite color is a durable preference used by supported adapters on this computer.
 
 ![User tab in a joined session, with compact presence and separate favorite and session colors](docs/images/design/compact-roster.png)
+
+![Session participant row and the Session Color picker opened from it](docs/images/design/session-color-picker.png)
 
 | State | Color and editing behavior |
 | --- | --- |
@@ -68,15 +68,17 @@ Presence is derived from activity across the developer’s applications. The des
 | Desired color in use | The session color picker disables colors already held by others. The favorite preference can still be saved independently. |
 | Save or publication failure | The UI surfaces feedback. An existing session color remains authoritative until the roster reports a new one. |
 
-The local participant row in **Session → Participants** offers another entry point to change session color. Keeping favorite and effective color separate allows two team members to keep the same preference while maintaining distinct colors in a shared scene.
+Select your own row in **Session → Participants** to open the Session Color picker. **Favorite Color** is your saved preference across apps. **Session Color** is the color assigned to you in this session and used by your teammates’ UI. You can change it in either picker, subject to which colors are in use. Keeping the two colors separate lets teammates share a favorite while staying visually distinct in the scene.
 
 ## Connection tab
 
 The Connection tab answers two questions. **Local Session** shows whether Unity is attached to the current local session. The surrounding cards handle what endpoint to use and what processes are available.
 
-![Unity Connection tab highlighting Local Session, Local Servers, and saved connections](docs/images/design/connection.png)
-
 ![Offline Connection tab with join-by-address and host controls](docs/images/design/offline.png)
+
+![Visiting developer’s Favorites and Recent Connections with example servers](docs/images/design/saved-connections-guest.png)
+
+**Level Workshop** is a favorite with four users online, **Art Review** is an offline favorite, and **Lighting Lab** is an online recent connection that requires a password. **Join** fills in the address and port. The developer then submits the join form with the password if required. A developer who previously hosted the session locally can see **Rehost** on their saved row.
 
 ![Connection tab while Unity reconnects to a known session](docs/images/design/reconnecting.png)
 
@@ -102,9 +104,13 @@ The Session tab brings together participant state, host settings, Unity scene sy
 
 ![Unity Session tab before joining, showing the available session, Join in Unity, and editable local-host settings](docs/images/design/available-session.png)
 
+![Visiting developer’s Unity Session tab before attaching, with Join in Unity and Leave Session](docs/images/design/guest-available-session.png)
+
+When another app on the same computer is already connected, Unity offers **Join in Unity**. The host also sees **End Hosted Session** and can edit settings. A visiting developer sees **Leave Session** and can read the settings the host publishes.
+
 ### Participants and session settings
 
-The roster shows one row per logical participant and summarizes the participant’s apps, activity, and effective color. The local row offers the session-color control. The footer presents join/leave actions and local connection status. Host settings include **Session Name**, **Max Users**, password state, **New Password**, **Remove Password**, and **Save Session Settings**. A supported local managed host can edit these controls. Other participants see the published values the server makes available.
+The roster shows one row per logical participant and summarizes the participant’s apps, current activity, and effective color. The local row opens the Session Color picker. The footer places connection status above the join and leave buttons so the actions fit in a narrow dock. Host settings include **Session Name**, **Max Users**, password state, **New Password**, **Remove Password**, and **Save Session Settings**. A supported local managed host can edit these controls. Other participants see the published values the server makes available.
 
 ### Scene settings and scene activity
 
@@ -133,9 +139,13 @@ On a supported Unity-managed host, the first eligible participant in the scene n
 
 ![Session permissions showing an owner and the actions available for another member](docs/images/design/session-permissions.png)
 
-*This capture predates the inline layout. Current permission buttons sit to the right of each member’s name and role.*
+The owner’s actions sit beside each member’s name and role. A regular member sees their role and the published session settings. The owner and admins see the access lists.
+
+![Visiting developer’s Session tab showing the Member permission state](docs/images/design/guest-session.png)
 
 ![Unity Allow List, Deny List, and Active Bans in three independent sections](docs/images/design/access-lists.png)
+
+The screenshot uses fictional people. It shows two permanent deny entries and two active bans with expiry dates. The owner can remove an entry to lift its restriction.
 
 | Section | Expected behavior |
 | --- | --- |
@@ -186,7 +196,7 @@ The tab separates request composition from workspace and agent management. The r
 
 ![Unity AI agent row and expanded settings with the model, mode, and edit permission highlighted](docs/images/design/agent-settings.png)
 
-*An earlier layout showing a saved primary Codex agent in Off mode.*
+A saved primary Codex agent in **Off** mode. The expanded settings show its model, mode, daily request limit, and project-edit permission.
 
 The request budget is configured per agent. The editor accepts a daily request limit and, for supported providers, an output-token limit. Zero means unlimited. The displayed budget period resets at midnight UTC. The supported interaction modes are **Off** and **On Request**. Selective and Active proactive behavior are future design options.
 
@@ -223,8 +233,6 @@ The base CLI exposes `scene context`, `scene guides`, `scene areas`, `scene last
 ### Sound discovery and playback
 
 ![Unity Audio card with per-event selection, volume, and Preview Ping highlighted](docs/images/design/audio.png)
-
-*This capture predates the current OGG ping selection.*
 
 The Unity adapter scans these folders in the installed package:
 

@@ -142,8 +142,16 @@ namespace BlueTeamGames.CodeTogether
             var moderation = new CoordinatorSessionPayload
             {
                 mode = "hosted", hasOwner = true, role = members[0].role, members = members, allowList = members,
-                denyList = new[] { new CoordinatorModerationMember { memberId = "preview-blocked", name = "Jamie" } },
-                bans = new[] { new CoordinatorModerationMember { memberId = "preview-banned", name = "Drew", expiresAt = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds() } }
+                denyList = new[]
+                {
+                    new CoordinatorModerationMember { memberId = "preview-denied-jamie", name = "Jamie" },
+                    new CoordinatorModerationMember { memberId = "preview-denied-rowan", name = "Rowan" }
+                },
+                bans = new[]
+                {
+                    new CoordinatorModerationMember { memberId = "preview-banned-drew", name = "Drew", expiresAt = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds() },
+                    new CoordinatorModerationMember { memberId = "preview-banned-jules", name = "Jules", expiresAt = DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeMilliseconds() }
+                }
             };
             var server = new CoordinatorServer { sessionId = Guid.NewGuid().ToString("D"), name = "Code Together Demo" };
             var state = _connection switch

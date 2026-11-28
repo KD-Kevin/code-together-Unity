@@ -228,7 +228,7 @@ namespace BlueTeamGames.CodeTogether
                 _activity.text = pose switch
                 {
                     PresencePose.Ide => "In IDE",
-                    PresencePose.Engine => "In engine",
+                    PresencePose.Engine => "In Engine",
                     PresencePose.GameStyle => "Game-Style",
                     PresencePose.Away => "Away",
                     PresencePose.Chatting => "Chatting",

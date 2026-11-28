@@ -494,7 +494,8 @@ namespace BlueTeamGames.CodeTogether
                 savedConnections.Refresh(coordinator != null && !coordinator.Busy &&
                     (coordinator.State?.phase == "idle" || coordinator.State == null && localServers.NeedsRuntime), !localServers.NeedsRuntime && coordinator != null);
             }
-            savedConnections.Refresh(false, false);
+            if (coordinator?.IsScreenshotPreview == true) RefreshSavedConnections();
+            else savedConnections.Refresh(false, false);
             page.schedule.Execute(() =>
             {
                 if (page.style.display.value != DisplayStyle.None) RefreshSavedConnections();
@@ -539,9 +540,12 @@ namespace BlueTeamGames.CodeTogether
             var sessionInfo = new Label { name = "session-info" };
             sessionInfo.AddToClassList("ct-session-info");
             footer.Add(sessionInfo);
+            var actions = new VisualElement { name = "session-footer-actions" };
+            actions.AddToClassList("ct-session-footer-actions");
+            footer.Add(actions);
             var join = new Button(() => coordinator?.Request("join", MakeJoinOptions(null, null))) { text = "Join in Unity" };
             join.AddToClassList("ct-primary");
-            footer.Add(join);
+            actions.Add(join);
             var leave = new Button(() =>
             {
                 string error = servers.LeaveSession();
@@ -549,7 +553,7 @@ namespace BlueTeamGames.CodeTogether
             }) { text = "Leave Session", name = "session-leave" };
             leave.AddToClassList("ct-secondary");
             leave.AddToClassList("ct-session-leave");
-            footer.Add(leave);
+            actions.Add(leave);
             System.Func<CoordinatorState, string> refreshSettings = BuildSessionSettings(page, servers, coordinator);
             BuildSessionScene(page, coordinator);
             BuildSessionModeration(page, coordinator);
@@ -909,8 +913,10 @@ namespace BlueTeamGames.CodeTogether
         private static string ParticipantActivityLabel(string activity) => activity switch
             {
                 "ide" => "In IDE",
-                "engine" => "In engine",
-                "chat" => "Chatting",
+                "engine" => "In Engine",
+                "chat" or "chatting" => "Chatting",
+                "gamestyle" or "game-style" => "In Game-Style",
+                "away" => "Away",
                 "idle" => "Idle",
                 _ => "Activity unknown"
             };

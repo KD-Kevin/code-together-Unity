@@ -171,6 +171,7 @@ namespace BlueTeamGames.CodeTogether
         private sealed class SessionColorPopup : PopupWindowContent
         {
             private readonly DrawingSettingsWindow _window;
+            private IVisualElementScheduledItem _sessionCheck;
 
             internal SessionColorPopup(DrawingSettingsWindow window) => _window = window;
 
@@ -184,11 +185,33 @@ namespace BlueTeamGames.CodeTogether
                 StyleSheet style = AssetDatabase.LoadAssetAtPath<StyleSheet>(StylePath);
                 if (style != null) popup.styleSheets.Add(style);
                 popup.Add(_window.BuildSessionColorPicker());
-                popup.schedule.Execute(() =>
-                {
-                    if (ExistingCoordinatorState?.app != "joined") editorWindow.Close();
-                }).Every(250);
+                _sessionCheck = popup.schedule.Execute(CheckSession).Every(250);
                 return popup;
+            }
+
+            public override void OnClose()
+            {
+                _sessionCheck?.Pause();
+                _sessionCheck = null;
+                EditorApplication.delayCall -= CloseIfSessionEnded;
+            }
+
+            private void CheckSession()
+            {
+                if (ExistingCoordinatorState?.app == "joined") return;
+                _sessionCheck.Pause();
+                EditorApplication.delayCall += CloseIfSessionEnded;
+            }
+
+            private void CloseIfSessionEnded()
+            {
+                if (ExistingCoordinatorState?.app == "joined")
+                {
+                    _sessionCheck?.Resume();
+                    return;
+                }
+                EditorWindow popup = editorWindow;
+                if (popup != null && popup.rootVisualElement.panel != null) popup.Close();
             }
         }
     }
